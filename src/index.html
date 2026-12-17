@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+  <title>TaskSpace</title>
+  <link rel="icon" href="../assets/icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="brand"><img src="../assets/icon.svg" alt=""><span>TaskSpace</span></div>
+      <nav id="nav"></nav>
+      <div id="subnav"></div>
+    </aside>
+    <main id="main">
+      <header id="topbar">
+        <h1 id="view-title"></h1>
+        <div id="toolbar"></div>
+        <input id="search" type="search">
+      </header>
+      <section id="view"></section>
+    </main>
+    <aside id="details" class="hidden"></aside>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toast"></div>
+  <script src="i18n.js"></script>
+  <script src="core.js"></script>
+  <script src="views/tasks.js"></script>
+  <script src="views/calendar.js"></script>
+  <script src="views/planner.js"></script>
+  <script src="views/projects.js"></script>
+  <script src="views/settings.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

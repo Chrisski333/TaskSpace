@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Creator: CorelDRAW -->
+<svg xmlns="http://www.w3.org/2000/svg" xml:space="preserve" width="600mm" height="600mm" version="1.1" style="shape-rendering:geometricPrecision; text-rendering:geometricPrecision; image-rendering:optimizeQuality; fill-rule:evenodd; clip-rule:evenodd"
+viewBox="0 0 600000 600000"
+ xmlns:xlink="http://www.w3.org/1999/xlink"
+ xmlns:xodm="http://www.corel.com/coreldraw/odm/2003">
+ <defs>
+  <style type="text/css">
+   <![CDATA[
+    .fil1 {fill:white}
+    .fil0 {fill:url(#id0)}
+   ]]>
+  </style>
+  <linearGradient id="id0" gradientUnits="userSpaceOnUse" x1="87867.9" y1="87868" x2="512132" y2="512132">
+   <stop offset="0" style="stop-opacity:1; stop-color:#FF6600"/>
+   <stop offset="1" style="stop-opacity:1; stop-color:#FF9900"/>
+  </linearGradient>
+ </defs>
+ <g id="Ebene_x0020_1">
+  <metadata id="CorelCorpID_0Corel-Layer"/>
+  <path id="Hintergrund" class="fil0" d="M99999.9 0l400000.1 0c55000,0 100000,44999.9 100000,99999.9l0 400000.2c0,55000 -45000,99999.9 -100000,99999.9l-400000.1 0c-55000,0 -99999.9,-44999.9 -99999.9,-99999.9l0 -400000.2c0,-55000 44999.9,-99999.9 99999.9,-99999.9z"/>
+  <g id="Vordergrund">
+   <polygon id="Buchstabe_x0020_T" class="fil1" points="349941.3,225058.7 424941.3,225058.7 424941.3,425058.7 474941.3,425058.7 474941.3,225058.7 549941.3,225058.7 549941.3,175058.7 474941.3,175058.7 424941.3,175058.7 349941.3,175058.7 "/>
+   <g id="Kästchen_x0020_mit_x0020_Häkchen">
+    <path id="Kästchen" class="fil1" d="M99941.3 375058.7l150000 0 0 -150000.1 -150000 0 0 150000.1zm-50000 -150000.1l0 -50000 0 -0.1 50000 0 0 0.1 150000 0 50000 0 0 50000 0 150000.1 0 49999.9 0 0.1 -250000 0 0 -0.2 0 -49999.8 0 -150000.1z"/>
+    <polygon id="Häkchen" class="fil1" points="167724.4,275058.7 184540.7,304185.3 230224.5,225058.6 287959.5,225058.6 215790.7,350058.7 211025.7,350058.7 158055.7,350058.7 153290.7,350058.7 109989.5,275058.7 "/>
+   </g>
+  </g>
+ </g>
+</svg>

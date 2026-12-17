@@ -1,0 +1,30 @@
+{
+  "name": "taskspace",
+  "productName": "TaskSpace",
+  "version": "1.0.0",
+  "description": "Kalender, Termine, Aufgaben und Projektmanagement / Calendar, tasks and project management",
+  "main": "main.js",
+  "author": "TaskSpace",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "icons": "node scripts/make-icons.js",
+    "dist": "electron-builder",
+    "dist:linux": "electron-builder --linux",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "de.taskspace.app",
+    "productName": "TaskSpace",
+    "files": ["main.js", "preload.js", "src/**/*", "assets/**/*"],
+    "directories": { "buildResources": "assets" },
+    "linux": { "target": ["AppImage", "deb"], "icon": "assets/icon.png", "category": "Office" },
+    "mac": { "target": ["dmg"], "icon": "assets/icon.png", "category": "public.app-category.productivity" },
+    "win": { "target": ["nsis"], "icon": "assets/icon.png" }
+  }
+}

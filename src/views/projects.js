@@ -1,18 +1,49 @@
-/* TaskSpace – Projektmanagement mit Gantt-Diagramm (angelehnt an Microsoft Project) */
+/**
+ * TaskSpace – project management with Gantt chart, modelled on Microsoft Project.
+ *
+ * Project: { id, name, start, rows: [row…] }
+ * Row:     { id, name, level (outline depth), duration (working days),
+ *            preds ("1,3" – row numbers of finish-to-start predecessors),
+ *            constraint (optional "start no earlier than" date),
+ *            resources, progress (0–100), milestone }
+ *
+ * A row followed by a deeper-indented row is a summary task: its dates,
+ * duration and progress are derived from its children.
+ * Scheduling works in working-day numbers relative to the project start
+ * (0 = first working day); Saturdays and Sundays are non-working days.
+ * Fields starting with "_" are computed by `schedule()` and are not meant to
+ * be edited (they are still saved, but recalculated on every render).
+ */
 const ProjectsView = {
   keepScroll: false,
+/** The selected project (first project if none is selected). */
   get project() { const p = Store.data.projects; return p.find(x => x.id === App.state.projectId) || p[0]; },
   title() { return this.project ? this.project.name : t('projects'); },
 
-  /* ---------- Arbeitstage ---------- */
+  /* ---------- Working-day arithmetic ---------- */
+/** The given day, or the next working day if it falls on a weekend. */
   firstWork(d) { d = new Date(d); while (D.isWeekend(d)) d = D.addDays(d, 1); return d; },
+/** Working-day number n (relative to `base`) → calendar date. */
   wdToDate(base, n) { let d = this.firstWork(base); const step = n < 0 ? -1 : 1; let k = Math.abs(n); while (k > 0) { d = D.addDays(d, step); if (!D.isWeekend(d)) k--; } return d; },
+/** Calendar date → working-day number relative to `base` (may be negative). */
   dateToWd(base, date) { let d = this.firstWork(base), n = 0; const target = this.firstWork(date); if (target < d) { while (d > target) { d = D.addDays(d, -1); if (!D.isWeekend(d)) n--; } return n; } while (d < target) { d = D.addDays(d, 1); if (!D.isWeekend(d)) n++; } return n; },
 
-  /** Berechnet Termine, Sammelvorgänge und kritischen Pfad */
+  /**
+   * Schedules the project (critical path method):
+   *  1. forward pass – earliest start (_es) / finish (_ef) of each task:
+   *     a task starts after all its predecessors have finished and not
+   *     before its constraint date; repeated until nothing changes (this
+   *     also tolerates predecessors listed below their successor; cycles are
+   *     stopped by the iteration limit),
+   *  2. summary tasks span their children; progress is weighted by duration,
+   *  3. backward pass – latest finish (_lf); tasks without slack
+   *     (latest start = earliest start) are on the critical path,
+   *  4. working-day numbers are converted to calendar dates.
+   */
   schedule(p) {
     const rows = p.rows, n = rows.length, base = D.parse(p.start);
     rows.forEach((r, i) => { r._summary = i + 1 < n && rows[i + 1].level > r.level; r._preds = String(r.preds || '').split(/[;,\s]+/).map(Number).filter(x => x >= 1 && x <= n && x !== i + 1).map(x => x - 1); });
+// Milestones have zero duration; every other task at least one day.
     const dur = r => r.milestone ? 0 : Math.max(1, +r.duration || 1);
     rows.forEach(r => { r._es = r.constraint ? this.dateToWd(base, D.parse(r.constraint)) : 0; });
     for (let it = 0; it < n + 2; it++) {
@@ -24,7 +55,7 @@ const ProjectsView = {
         if (es !== r._es) { r._es = es; changed = true; }
         r._ef = r._es + dur(r) - 1;
       });
-      // Sammelvorgänge
+      // Summary tasks: walk bottom-up so nested summaries are complete first.
       for (let i = n - 1; i >= 0; i--) {
         const r = rows[i]; if (!r._summary) continue;
         let es = Infinity, ef = -Infinity, wsum = 0, psum = 0;
@@ -33,7 +64,7 @@ const ProjectsView = {
       }
       if (!changed && it > 0) break;
     }
-    // Kritischer Pfad (Rückwärtsrechnung)
+    // Critical path: backward pass from the project end.
     const leaves = rows.filter(r => !r._summary);
     const end = Math.max(0, ...leaves.map(r => r.milestone ? r._es : r._ef));
     leaves.forEach(r => r._lf = end);
@@ -43,6 +74,7 @@ const ProjectsView = {
     p._end = this.wdToDate(base, end);
   },
 
+/** Sidebar: list of projects; double-click to rename or delete. */
   sub(el) {
     el.appendChild(h(`<h4>${esc(t('projects'))}</h4>`));
     Store.data.projects.forEach(p => {
@@ -55,6 +87,7 @@ const ProjectsView = {
     add.onclick = () => this.editProject(null);
     el.appendChild(add);
   },
+/** Create (p = null), rename, re-date or delete a project. */
   async editProject(p) {
     const r = await modal({ title: p ? t('edit') : t('newProject'), onDelete: !!p, fields: [
       { key: 'name', label: t('name'), value: p?.name || '' }, { key: 'start', label: t('projectStart'), type: 'date', value: p?.start || D.ymd(D.today()) }] });
@@ -65,7 +98,9 @@ const ProjectsView = {
     } else return;
     App.refresh();
   },
+/** Index of the selected row, or -1. */
   get sel() { const p = this.project; return p ? p.rows.findIndex(r => r.id === App.state.selRow) : -1; },
+/** Toolbar: add, indent/outdent, move, milestone, delete, critical path, zoom. */
   toolbar(el) {
     const p = this.project; if (!p) { el.appendChild(btn('＋ ' + esc(t('newProject')), () => this.editProject(null), 'primary')); return; }
     const act = (label, fn, title, cls = '') => { const b = btn(label, () => { fn(); App.refresh(); }, cls); if (title) b.title = title; el.appendChild(b); };
@@ -82,7 +117,9 @@ const ProjectsView = {
     act('＋', () => { st.ganttZoom = Math.min(80, st.ganttZoom * 1.5); }, t('zoom'), 'icon');
     act('✎', () => this.editProject(p), t('edit'), 'icon');
   },
+/** Indents (d = 1) or outdents (d = -1) a row together with all its children. */
   shiftBlock(i, d) { const rows = this.project.rows, lvl = rows[i].level; rows[i].level += d; for (let j = i + 1; j < rows.length && rows[j].level > lvl; j++) rows[j].level += d; },
+/** Renders the task table (left) and the Gantt chart (right). */
   render(view) {
     const p = this.project;
     if (!p) { view.appendChild(h(`<div class="empty">${esc(t('noProject'))}</div>`)); return; }
@@ -105,6 +142,8 @@ const ProjectsView = {
         const k = inp.dataset.k; let v = inp.value;
         if (k === 'duration') v = Math.max(1, parseInt(v) || 1);
         if (k === 'progress') v = Math.min(100, Math.max(0, parseInt(v) || 0));
+// Editing the start date sets a "start no earlier than" constraint;
+// re-entering the computed default removes it again.
         if (k === 'constraint') { const prev = r._preds.length ? null : D.ymd(D.parse(p.start)); v = v && v !== prev ? v : null; }
         r[k] = v; App.refresh();
       });
@@ -118,9 +157,12 @@ const ProjectsView = {
     view.appendChild(wrap);
     if (this._focusAdd) { this._focusAdd = false; $('tr:last-child input', tb).focus(); }
     if (this._focus) { const idx = p.rows.findIndex(r => r.id === this._focus); this._focus = null; $$('tr', tb)[idx]?.querySelector('input[data-k=name]')?.focus(); }
-    // Scroll-Synchronisation
+    // Keep the vertical scroll position of table and chart in sync.
     const g = $('.gantt', wrap); grid.onscroll = () => { g.scrollTop = grid.scrollTop; }; g.onscroll = () => { grid.scrollTop = g.scrollTop; };
   },
+/** Builds the Gantt chart: timescale (months/days), weekend shading, today line,
+ *  bars with progress, summary brackets, milestones and dependency arrows.
+ *  `ganttZoom` = pixels per calendar day. */
   gantt(p) {
     const px = Store.data.settings.ganttZoom, rows = p.rows, RH = 31;
     const s0 = D.addDays(D.startOfWeek(D.parse(p.start)), -7);
@@ -153,7 +195,9 @@ const ProjectsView = {
       }
       body.appendChild(row);
     });
-    // Verknüpfungslinien (Ende-Anfang)
+    // Dependency arrows (finish-to-start). If the successor starts right of
+    // the predecessor's end the arrow goes right-down-right, otherwise it
+    // loops back around below/above the predecessor bar.
     let paths = '';
     rows.forEach((r, i) => r._preds.forEach(pi => {
       if (!pos[pi] || !pos[i]) return;

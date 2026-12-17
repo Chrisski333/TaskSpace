@@ -1,7 +1,7 @@
 {
   "name": "taskspace",
   "productName": "TaskSpace",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Kalender, Termine, Aufgaben und Projektmanagement / Calendar, tasks and project management",
   "main": "main.js",
   "author": {
@@ -18,8 +18,8 @@
     "dist:win": "electron-builder --win"
   },
   "devDependencies": {
-    "electron": "^33.2.0",
-    "electron-builder": "^25.1.8"
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "de.taskspace.app",
@@ -90,23 +90,22 @@
       "icon": "assets/icon.ico"
     },
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "chrisski333",
-        "repo": "TaskSpace",
-        "releaseType": "release"
-      }
-    ],
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "artifactName": "${productName}-${version}-win-${arch}-setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-win-${arch}-portable.${ext}"
     }
   },
   "homepage": "https://github.com/chrisski333/TaskSpace",
   "repository": {
     "type": "git",
     "url": "https://github.com/chrisski333/TaskSpace.git"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

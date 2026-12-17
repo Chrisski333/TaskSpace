@@ -1,50 +1,133 @@
+# =============================================================================
+# Release workflow
+# -----------------------------------------------------------------------------
+# Triggered by pushing a version tag (e.g. "v1.0.0"). It works in two stages:
+#
+#   1. "build"   – builds the installers on native Linux, macOS and Windows
+#                  runners. electron-builder runs with "--publish never", so
+#                  it never talks to the GitHub Releases API itself. The
+#                  resulting files are stored as workflow artifacts.
+#   2. "release" – runs once all builds succeeded, downloads every artifact
+#                  and uploads them to a GitHub release with the GitHub CLI.
+#                  Each upload is retried, because large uploads to
+#                  uploads.github.com can occasionally fail with
+#                  "408 Request Timeout" (this is what broke the first
+#                  Windows release, where electron-builder uploaded directly).
+#
+# Splitting build and upload also means a release is only published when all
+# three platforms built successfully – never a half-finished release.
+#
+# The workflow can also be started manually ("workflow_dispatch"); it then
+# only builds and keeps the files as downloadable workflow artifacts.
+# =============================================================================
 name: Release
 
-# Startet, sobald ein Versions-Tag (z. B. v1.0.0) gepusht wird,
-# baut TaskSpace für Linux, macOS und Windows und veröffentlicht
-# die Installationspakete als GitHub-Release.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
 
+# Only the release job needs write access; everything else stays read-only.
 permissions:
-  contents: write
+  contents: read
+
+# Never run two releases for the same ref at the same time.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     name: Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
+      # Let the other platforms finish even if one fails, so all errors are
+      # visible in a single run.
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the repository
+        uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - name: Set up Node.js (current LTS)
+        uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: lts/*
           cache: npm
 
-      - name: Abhängigkeiten installieren
+      - name: Install dependencies
         run: npm ci
 
-      - name: Pakete bauen und veröffentlichen
-        run: npx electron-builder --publish ${{ startsWith(github.ref, 'refs/tags/') && 'always' || 'never' }}
+      - name: Build installers
+        # "--publish never": uploading is done by the release job below.
+        run: npx electron-builder --publish never
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Ohne Apple-Zertifikat wird unsigniert gebaut
+          # No Apple signing certificate is configured, so build unsigned
+          # instead of failing while searching for one.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
-      - name: Artefakte hochladen
-        uses: actions/upload-artifact@v4
+      - name: Store installers as workflow artifact
+        uses: actions/upload-artifact@v7
         with:
-          name: taskspace-${{ matrix.os }}
+          name: taskspace-${{ runner.os }}
           path: |
             dist/*.AppImage
             dist/*.deb
             dist/*.dmg
             dist/*.zip
             dist/*.exe
-          if-no-files-found: ignore
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    # Only publish for tag pushes, not for manual test runs.
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the repository
+        # Needed for CHANGELOG.md and so the GitHub CLI knows the repository.
+        uses: actions/checkout@v7
+
+      - name: Download all installers
+        uses: actions/download-artifact@v8
+        with:
+          path: release-files
+          pattern: taskspace-*
+          merge-multiple: true
+
+      - name: Create release and upload installers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ls -la release-files
+
+          # Create the release once. If it already exists (e.g. the job is
+          # re-run after a failed upload), reuse it instead of failing.
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --title "TaskSpace ${TAG#v}" --generate-notes
+          fi
+
+          # Upload every file with up to 5 attempts and a growing pause.
+          # "--clobber" replaces a partially uploaded asset from a previous
+          # attempt, so retries are safe.
+          for file in release-files/*; do
+            for attempt in 1 2 3 4 5; do
+              if gh release upload "$TAG" "$file" --clobber; then
+                echo "Uploaded $(basename "$file")"
+                break
+              fi
+              if [ "$attempt" -eq 5 ]; then
+                echo "::error::Upload of $(basename "$file") failed after 5 attempts"
+                exit 1
+              fi
+              echo "Upload of $(basename "$file") failed (attempt $attempt), retrying..."
+              sleep $((attempt * 15))
+            done
+          done

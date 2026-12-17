@@ -1,8 +1,20 @@
-/* TaskSpace – Kalender (angelehnt an Outlook / Thunderbird) */
+/**
+ * TaskSpace – calendar, modelled on Outlook and Thunderbird.
+ *
+ * Views: day, work week, week, month and agenda (next 30 days).
+ * Event object:
+ *   { id, title, start, end, allDay, location, notes, category,
+ *     repeat ('none'|'daily'|'weekly'|'monthly'|'yearly'),
+ *     reminder (minutes before start, '' = none) }
+ * Repeating events are stored once and expanded on the fly with
+ * `occurrences()` (core.js). Open tasks with a due date appear as well.
+ */
 const CalendarView = {
   searchable: true, keepScroll: true,
+/** The date the calendar is focused on (defaults to today). */
   get date() { return App.state.calDate || (App.state.calDate = D.today()); },
   get mode() { return Store.data.settings.calView || 'week'; },
+/** Heading: month name, full date, or week range with calendar week number. */
   title() {
     const d = this.date, m = this.mode;
     if (m === 'month') return d.toLocaleDateString(D.loc(), { month: 'long', year: 'numeric' });
@@ -11,8 +23,9 @@ const CalendarView = {
     const s = D.startOfWeek(d), e = D.addDays(s, m === 'workweek' ? 4 : 6);
     return `${D.fmt(s, { day: 'numeric', month: 'short' })} – ${D.fmt(e, { day: 'numeric', month: 'short', year: 'numeric' })} · KW ${D.isoWeek(s)}`.replace('KW', LANG === 'de' ? 'KW' : LANG === 'nl' ? 'Wk' : LANG === 'fr' ? 'S.' : 'Wk');
   },
+/** Sidebar: mini month and category legend. */
   sub(el) {
-    // Mini-Monat
+    // Mini month calendar for quick navigation; bold days contain events.
     const d = this.date, first = new Date(d.getFullYear(), d.getMonth(), 1), start = D.startOfWeek(first);
     const box = h(`<div style="padding:8px 14px"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><button class="btn icon">‹</button><b style="font-size:13px">${esc(d.toLocaleDateString(D.loc(), { month: 'long', year: 'numeric' }))}</b><button class="btn icon">›</button></div><div class="mini" style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;font-size:11px;text-align:center"></div></div>`);
     const [p, n] = $$('button', box);
@@ -31,6 +44,7 @@ const CalendarView = {
     el.appendChild(h(`<h4>${esc(t('category'))}</h4>`));
     CATEGORIES.forEach(c => el.appendChild(h(`<a><span class="swatch" style="background:${catColor(c)}"></span>${esc(catLabel(c))}</a>`)));
   },
+/** Toolbar: new event, today, previous/next and view switcher. */
   toolbar(el) {
     el.appendChild(btn('＋ ' + esc(t('newEvent')), () => this.edit(null, this.date), 'primary'));
     el.appendChild(btn(esc(t('today')), () => { App.state.calDate = D.today(); App.render(); }));
@@ -44,22 +58,26 @@ const CalendarView = {
       seg.appendChild(btn(esc(t(k)), () => { Store.data.settings.calView = m; App.refresh(); }, this.mode === m ? 'active' : '')));
     el.appendChild(seg);
   },
+/** All event occurrences in [from, to), filtered by the search text and sorted by start. */
   eventsIn(from, to) {
     const q = App.state.query;
     return Store.data.events.filter(e => !q || (e.title + ' ' + (e.location || '') + ' ' + (e.notes || '')).toLowerCase().includes(q))
       .flatMap(e => occurrences(e, from, to)).sort((a, b) => a.start - b.start);
   },
+/** Open tasks due on the given day. */
   tasksOn(day) { const s = D.ymd(day); return Store.data.tasks.filter(x => x.due === s && !x.done); },
   render(view) {
     if (this.mode === 'month') this.renderMonth(view);
     else if (this.mode === 'agenda') this.renderAgenda(view);
     else this.renderWeek(view, this.mode === 'day' ? 1 : this.mode === 'workweek' ? 5 : 7);
   },
+/** Compact event label used in month view and the all-day row. */
   chip(o) {
     const c = h(`<div class="chip" style="border-left-color:${catColor(o.ev.category)}">${o.ev.allDay ? '' : esc(D.fmtTime(o.start)) + ' '}${esc(o.ev.title)}</div>`);
     c.onclick = (e) => { e.stopPropagation(); this.edit(o.ev); };
     return c;
   },
+/** Month view: always 6 weeks (42 cells) so the grid height never jumps. */
   renderMonth(view) {
     const d = this.date, first = new Date(d.getFullYear(), d.getMonth(), 1), start = D.startOfWeek(first);
     const wrap = h('<div class="cal"></div>');
@@ -84,6 +102,8 @@ const CalendarView = {
     }
     wrap.appendChild(grid); view.appendChild(wrap);
   },
+/** Drag & drop: moves an event to another day (and, in week view, another time),
+ *  keeping its duration. `minutes` = null keeps the original time of day. */
   dropMove(e, day, minutes) {
     const id = e.dataTransfer.getData('text/ev'); const ev = Store.data.events.find(x => x.id === id); if (!ev) return;
     const s = D.parse(ev.start), en = D.parse(ev.end) || s, len = en - s;
@@ -92,6 +112,7 @@ const CalendarView = {
     const ne = new Date(ns.getTime() + len); ev.end = ev.allDay ? D.ymd(ne) : D.ymdhm(ne);
     App.refresh();
   },
+/** Day / work week / week view with n day columns, 30-minute slots of 24 px each. */
   renderWeek(view, n) {
     const start = n === 1 ? new Date(this.date) : D.startOfWeek(this.date);
     const days = [...Array(n)].map((_, i) => D.addDays(start, i));
@@ -123,7 +144,9 @@ const CalendarView = {
         s.ondrop = (e) => this.dropMove(e, d, i * 30);
         col.appendChild(s);
       }
-      // Überlappungen in Spalten aufteilen
+      // Lay out overlapping events side by side: each event goes into the
+      // first "lane" whose previous event has already ended; the column is
+      // then divided evenly between the lanes.
       const nx = D.addDays(d, 1);
       const list = evs.filter(o => !o.ev.allDay && o.start < nx && o.end > d);
       const lanes = [];
@@ -142,6 +165,7 @@ const CalendarView = {
     wrap.appendChild(body); view.appendChild(wrap);
     if (!this._scrolled) { this._scrolled = true; setTimeout(() => { view.scrollTop = st.workStart * H - 10; }, 0); }
   },
+/** Agenda: events and due tasks of the next 30 days, grouped by day. */
   renderAgenda(view) {
     const wrap = h('<div class="agenda"></div>');
     const from = new Date(this.date), to = D.addDays(from, 30);
@@ -158,6 +182,8 @@ const CalendarView = {
     if (!last) wrap.appendChild(h(`<div class="empty">${esc(t('noItems'))}</div>`));
     view.appendChild(wrap);
   },
+/** Opens the event dialog. Without `ev` a new event is created on `day`
+ *  (next full hour, at the earliest the start of working hours). */
   async edit(ev, day, allDay = false) {
     const isNew = !ev;
     if (isNew) {

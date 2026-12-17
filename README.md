@@ -78,13 +78,15 @@ assets/            Logo (SVG) und App-Icons
 2. Tag setzen und pushen:
 
 ```bash
-git tag v1.0.0
+git tag v1.0.1
 ```
 
 ```bash
-git push origin v1.0.0
+git push origin v1.0.1
 ```
 
-Der Workflow `.github/workflows/release.yml` baut dann auf GitHub für Linux (AppImage, .deb), macOS (.dmg, .zip; Intel und Apple Silicon) und Windows (Installer, portable .exe) und hängt alle Dateien an das Release `v1.0.0` an. Er lässt sich auch manuell unter *Actions → Release → Run workflow* starten (dann nur als Build-Artefakte, ohne Release).
+Der Workflow `.github/workflows/release.yml` baut dann auf GitHub (zuerst alle drei Plattformen; erst wenn alle erfolgreich sind, wird das Release mit Upload-Wiederholungen veröffentlicht) für Linux (AppImage, .deb), macOS (.dmg, .zip; Intel und Apple Silicon) und Windows (Installer `-setup.exe`, portable `-portable.exe`) und hängt alle Dateien an das Release an. Er lässt sich auch manuell unter *Actions → Release → Run workflow* starten (dann nur als Build-Artefakte, ohne Release).
 
 Hinweis: Die macOS- und Windows-Pakete sind nicht signiert. macOS zeigt beim ersten Start eine Warnung (Rechtsklick → Öffnen), Windows SmartScreen ebenfalls.
+
+Abhängigkeiten und GitHub Actions werden über Dependabot (`.github/dependabot.yml`) wöchentlich auf neue Versionen geprüft.

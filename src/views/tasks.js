@@ -1,11 +1,25 @@
-/* TaskSpace – Aufgaben (angelehnt an Microsoft To Do / Outlook-Aufgaben) */
+/**
+ * TaskSpace – task management, modelled on Microsoft To Do and the task
+ * features of Outlook and Thunderbird.
+ *
+ * Task object:
+ *   { id, title, notes, listId, done, doneAt, important,
+ *     myDay   – date string of the day the task was added to "My Day"
+ *               (so "My Day" empties itself automatically the next day),
+ *     due, remind (date-time), repeat, priority, category,
+ *     steps: [{ id, title, done }], created }
+ */
 const TasksView = {
   searchable: true,
+/** Built-in "smart lists": [filter id, icon]. */
   smart: [['myday', '☀'], ['important', '★'], ['planned', '📆'], ['all', '∞'], ['completed', '✔']],
+/** Active filter: a smart list id or the id of a user list. */
   get f() { return App.state.taskFilter || 'myday'; },
   smartKey: { myday: 'myDay', important: 'important', planned: 'planned', all: 'allTasks', completed: 'completed' },
   title() { const l = Store.data.lists.find(x => x.id === this.f); return l ? l.name : t(this.smartKey[this.f]); },
+/** True if the task was added to "My Day" today. */
   isMyDay(x) { return x.myDay === D.ymd(D.today()); },
+/** Decides whether task x belongs to filter f. "My Day" also shows open tasks due today. */
   match(x, f = this.f) {
     const today = D.ymd(D.today());
     switch (f) {
@@ -17,6 +31,7 @@ const TasksView = {
       default: return x.listId === f;
     }
   },
+/** Sidebar: smart lists and user lists with counts of open tasks. */
   sub(el) {
     const tasks = Store.data.tasks;
     this.smart.forEach(([id, ico]) => {
@@ -37,6 +52,7 @@ const TasksView = {
     add.onclick = async () => { const n = await prompt2(t('newList')); if (n) { const l = { id: uid(), name: n, color: 'orange' }; Store.data.lists.push(l); App.state.taskFilter = l.id; App.refresh(); } };
     el.appendChild(add);
   },
+/** Rename, recolour or delete a list (the default list cannot be deleted). */
   async editList(l) {
     const r = await modal({ title: t('edit'), onDelete: !l.isDefault, fields: [
       { key: 'name', label: t('name'), value: l.name },
@@ -45,6 +61,7 @@ const TasksView = {
     else if (r) { l.name = r.name || l.name; l.color = r.color; }
     App.refresh();
   },
+/** Toolbar: sort order, show/hide completed tasks, edit current list. */
   toolbar(el) {
     const st = Store.data.settings;
     const sort = h(`<select style="width:auto"><option value="manual">↕</option><option value="due">${esc(t('due'))}</option><option value="importance">${esc(t('important'))}</option><option value="priority">${esc(t('priority'))}</option><option value="alpha">A–Z</option></select>`);
@@ -54,6 +71,7 @@ const TasksView = {
     const l = Store.data.lists.find(x => x.id === this.f);
     if (l) el.appendChild(btn('✎ ' + esc(t('edit')), () => this.editList(l)));
   },
+/** Returns a sorted copy; "manual" keeps the stored (drag & drop) order. */
   sorted(arr) {
     const s = Store.data.settings.taskSort, pr = { urgent: 0, high: 1, normal: 2, low: 3 };
     const a = [...arr];
@@ -63,9 +81,11 @@ const TasksView = {
     else if (s === 'alpha') a.sort((x, y) => x.title.localeCompare(y.title));
     return a;
   },
+/** Renders the task list for the active filter. */
   render(view) {
     const wrap = h('<div class="tasks-wrap"></div>'); view.appendChild(wrap);
     if (this.f === 'myday') {
+// "My Day" header with a greeting and today's appointments.
       const hr = new Date().getHours();
       const g = hr < 11 ? t('goodMorning') : hr < 18 ? t('goodDay') : t('goodEvening');
       const evs = Store.data.events.flatMap(e => occurrences(e, D.today(), D.addDays(D.today(), 1))).sort((a, b) => a.start - b.start);
@@ -83,6 +103,7 @@ const TasksView = {
     if (this.f === 'completed') { done.forEach(x => wrap.appendChild(this.row(x))); if (!done.length) wrap.appendChild(h(`<div class="empty">${esc(t('noItems'))}</div>`)); return; }
     if (this.f === 'planned') {
       const today = D.ymd(D.today()), tom = D.ymd(D.addDays(D.today(), 1));
+// "Planned" is grouped like Microsoft To Do: overdue, today, tomorrow, later.
       const groups = [[t('overdue'), x => x.due < today], [t('today'), x => x.due === today], [t('tomorrow'), x => x.due === tom], [t('upcoming'), x => x.due > tom]];
       groups.forEach(([name, fn]) => { const g = open.filter(fn).sort((a, b) => a.due.localeCompare(b.due)); if (g.length) { wrap.appendChild(h(`<div class="section-toggle">${esc(name)} (${g.length})</div>`)); g.forEach(x => wrap.appendChild(this.row(x))); } });
     } else open.forEach(x => wrap.appendChild(this.row(x)));
@@ -95,6 +116,7 @@ const TasksView = {
       if (st.showCompleted) done.forEach(x => wrap.appendChild(this.row(x)));
     }
   },
+/** Creates a task, pre-filled to fit the active filter (e.g. important in "Important"). */
   create(title, extra = {}) {
     const f = this.f, today = D.ymd(D.today());
     const lists = Store.data.lists;
@@ -103,6 +125,8 @@ const TasksView = {
       priority: 'normal', repeat: 'none', steps: [], category: 'none', created: new Date().toISOString(), ...extra };
     Store.data.tasks.push(x); return x;
   },
+/** Completes / reopens a task. Completing a repeating task creates its next
+ *  occurrence, like Outlook and To Do do. */
   toggleDone(x) {
     x.done = !x.done; x.doneAt = x.done ? new Date().toISOString() : null;
     if (x.done && x.repeat && x.repeat !== 'none') {
@@ -111,6 +135,7 @@ const TasksView = {
       Store.data.tasks.push(n);
     }
   },
+/** Renders one task row with its metadata line; rows can be reordered by drag & drop. */
   row(x) {
     const today = D.ymd(D.today());
     const list = Store.data.lists.find(l => l.id === x.listId);
@@ -137,6 +162,7 @@ const TasksView = {
     r.ondrop = (e) => { const id = e.dataTransfer.getData('text/task'); const arr = Store.data.tasks; const from = arr.findIndex(z => z.id === id); if (from < 0 || id === x.id) return; const [m] = arr.splice(from, 1); arr.splice(arr.indexOf(x), 0, m); App.refresh(); };
     return r;
   },
+/** Fills the details pane for task x; every field saves immediately on change. */
   details(x) {
     App.openDetails(d => {
       const today = D.ymd(D.today());
@@ -144,7 +170,7 @@ const TasksView = {
       $('.head .check', d).onclick = () => { this.toggleDone(x); App.refresh(); this.details(x); };
       $('.head .star', d).onclick = () => { x.important = !x.important; App.refresh(); this.details(x); };
       $('.head input', d).onchange = (e) => { x.title = e.target.value || x.title; App.refresh(); };
-      // Schritte
+      // Steps (sub-tasks) with inline editing; Enter in the last row adds a step.
       const steps = h(`<div class="steps"></div>`);
       (x.steps || []).forEach(s => {
         const st = h(`<div class="step ${s.done ? 'done' : ''}"><button class="check ${s.done ? 'done' : ''}" style="width:16px;height:16px;font-size:10px">✓</button><input type="text" value="${esc(s.title)}"><button class="btn icon" title="${esc(t('delete'))}">✕</button></div>`);

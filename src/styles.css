@@ -1,11 +1,19 @@
-/* ===== TaskSpace Farbschema – abgeleitet aus dem Logo (#FF6600 → #FF9900, Weiß) ===== */
+/* =============================================================================
+ * TaskSpace stylesheet
+ * -----------------------------------------------------------------------------
+ * Colour scheme derived from the logo: its orange gradient #FF6600 → #FF9900
+ * on white. The brand scale (50 = lightest … 800 = darkest) is built around
+ * these two colours; all components only use the CSS variables below, so the
+ * whole look can be changed here. [data-theme="dark"] overrides the neutral
+ * colours for the dark theme while keeping the brand colours.
+ * ========================================================================== */
 :root {
   --brand-50:  #FFF8F0;
   --brand-100: #FFEBD6;
   --brand-200: #FFD6AD;
   --brand-300: #FFB870;
-  --brand-400: #FF9900;  /* Logo-Verlauf Ende */
-  --brand-500: #FF6600;  /* Logo-Verlauf Anfang, Primärfarbe */
+  --brand-400: #FF9900;  /* logo gradient end */
+  --brand-500: #FF6600;  /* logo gradient start, primary colour */
   --brand-600: #E05A00;
   --brand-700: #B34700;
   --brand-800: #7A3000;
@@ -25,11 +33,13 @@
   --success: #2E8B57;
   --shadow: 0 4px 18px rgba(122, 48, 0, .12);
 
+  /* Category colours for events, tasks and planner labels. */
   --cat-blue: #3A7BD5; --cat-green: #3BA55C; --cat-red: #D9443F; --cat-purple: #8E5BD8; --cat-orange: #FF6600; --cat-yellow: #E3B300;
   --radius: 8px;
   font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Ubuntu, sans-serif;
   font-size: 14px;
 }
+/* Dark theme: warm dark greys that harmonise with the orange brand colours. */
 [data-theme="dark"] {
   --bg: #1C1714;
   --surface: #26201C;
@@ -96,7 +106,7 @@ label.field > input, label.field > select, label.field > textarea { margin-top: 
 .row > * { flex: 1; }
 input[type=checkbox] { accent-color: var(--brand-500); }
 
-/* Check circle */
+/* Round completion button (as in Microsoft To Do) */
 .check { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--brand-500); background: transparent; cursor: pointer; flex-shrink: 0; display: grid; place-items: center; padding: 0; color: transparent; font-size: 12px; }
 .check:hover { color: var(--brand-500); }
 .check.done { background: var(--brand-500); color: #fff; }
@@ -194,7 +204,7 @@ input[type=checkbox] { accent-color: var(--brand-500); }
 .hbar .bar { flex: 1; height: 14px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
 .hbar .bar div { height: 100%; }
 
-/* Projects / Gantt */
+/* Projects / Gantt chart. Rows in table and chart share the same height so they line up. */
 .proj { display: flex; height: 100%; overflow: hidden; }
 .proj-grid { width: 640px; flex-shrink: 0; overflow: auto; border-right: 2px solid var(--brand-300); }
 .proj-grid table { border-collapse: collapse; width: 100%; font-size: 13px; }

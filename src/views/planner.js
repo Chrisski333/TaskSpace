@@ -1,10 +1,20 @@
-/* TaskSpace – Planer / Kanban-Board (angelehnt an Microsoft Planner) */
+/**
+ * TaskSpace – Kanban planner, modelled on Microsoft Planner.
+ *
+ * Plan:  { id, name, buckets: [{ id, name }] }
+ * Card:  { id, planId, bucketId, title, progress (0 | 50 | 100),
+ *          priority, assignee, labels: [category…],
+ *          checklist: [{ id, title, done }], start, due, notes }
+ */
 const PlannerView = {
   searchable: true, keepScroll: true,
+/** The selected plan (first plan if none is selected). */
   get plan() { const p = Store.data.plans; return p.find(x => x.id === App.state.planId) || p[0]; },
   get mode() { return App.state.planMode || 'board'; },
   title() { return this.plan ? this.plan.name : t('planner'); },
+/** Progress value → translation key. */
   progLabel: { 0: 'notStarted', 50: 'inProgress', 100: 'completed' },
+/** Sidebar: all plans with their number of open cards; double-click to edit. */
   sub(el) {
     el.appendChild(h(`<h4>${esc(t('plans'))}</h4>`));
     Store.data.plans.forEach(p => {
@@ -23,6 +33,7 @@ const PlannerView = {
     add.onclick = async () => { const n = await prompt2(t('newPlan')); if (n) { const p = { id: uid(), name: n, buckets: [{ id: uid(), name: t('defaultBucket') }] }; Store.data.plans.push(p); App.state.planId = p.id; App.refresh(); } };
     el.appendChild(add);
   },
+/** Toolbar: board/charts switch, grouping and "new bucket". */
   toolbar(el) {
     if (!this.plan) return;
     const seg = h('<div class="seg"></div>');
@@ -35,7 +46,10 @@ const PlannerView = {
       el.appendChild(btn('＋ ' + esc(t('newBucket')), async () => { const n = await prompt2(t('newBucket')); if (n) { this.plan.buckets.push({ id: uid(), name: n }); App.refresh(); } }));
     }
   },
+/** Cards of the current plan, filtered by the search text. */
   cards() { const q = App.state.query; return Store.data.cards.filter(c => c.planId === this.plan.id && (!q || (c.title + ' ' + (c.notes || '') + ' ' + (c.assignee || '')).toLowerCase().includes(q))); },
+/** Board columns for the chosen grouping. `set` moves a card into that column
+ *  (used for drag & drop and for cards created in the column). */
   groups() {
     const g = App.state.planGroup || 'bucket', cards = this.cards();
     if (g === 'progress') return [0, 50, 100].map(p => ({ key: p, name: t(this.progLabel[p]), cards: cards.filter(c => c.progress === p), set: c => c.progress = p }));
@@ -43,6 +57,7 @@ const PlannerView = {
     if (g === 'assignee') { const names = [...new Set(cards.map(c => c.assignee || ''))].sort(); return names.map(n => ({ key: n, name: n || '—', cards: cards.filter(c => (c.assignee || '') === n), set: c => c.assignee = n })); }
     return this.plan.buckets.map(b => ({ key: b.id, bucket: b, name: b.name, cards: cards.filter(c => c.bucketId === b.id), set: c => c.bucketId = b.id }));
   },
+/** Renders the board: one column per group with quick-add field and cards. */
   render(view) {
     if (!this.plan) { view.appendChild(h(`<div class="empty">${esc(t('noPlan'))}</div>`)); return; }
     if (this.mode === 'charts') return this.renderCharts(view);
@@ -76,6 +91,7 @@ const PlannerView = {
     });
     view.appendChild(board);
   },
+/** Renders a card with labels, status, priority, due date, checklist progress and assignee initials. */
   card(c) {
     const today = D.ymd(D.today());
     const cl = c.checklist || [];
@@ -95,6 +111,7 @@ const PlannerView = {
     el.onclick = () => this.edit(c);
     return el;
   },
+/** Card dialog. Labels and checklist are edited on copies and only applied on "Save". */
   async edit(c) {
     const body = h(`<div><div class="field" style="font-size:12px;color:var(--text-muted)">${esc(t('labels'))}</div><div class="lblsel" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"></div><div class="field" style="font-size:12px;color:var(--text-muted)">${esc(t('checklist'))}</div><div class="steps"></div></div>`);
     const labels = new Set(c.labels || []);
@@ -131,6 +148,7 @@ const PlannerView = {
     else return;
     App.refresh();
   },
+/** Charts view: progress donut plus bar charts per bucket, priority and assignee. */
   renderCharts(view) {
     const cards = this.cards(), today = D.ymd(D.today()), total = cards.length || 1;
     const wrap = h('<div class="charts"></div>');
@@ -142,7 +160,7 @@ const PlannerView = {
     };
     const late = cards.filter(c => c.due && c.due < today && c.progress < 100).length;
     const p = [0, 50, 100].map(x => cards.filter(c => c.progress === x).length);
-    // Donut
+    // Donut chart of the progress states, drawn with SVG stroke dash arrays.
     const R = 60, C = 2 * Math.PI * R; let off = 0;
     const cols = ['#FFD6AD', '#FF9900', '#FF6600'];
     const segs = p.map((v, i) => { const len = v / total * C; const s = `<circle r="${R}" cx="80" cy="80" fill="none" stroke="${cols[i]}" stroke-width="26" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 80 80)"/>`; off += len; return s; }).join('');

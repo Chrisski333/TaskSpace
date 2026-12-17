@@ -1,4 +1,11 @@
-/* TaskSpace – Übersetzungen / Translations / Traductions / Vertalingen */
+/**
+ * TaskSpace – translations (German, English, French, Dutch).
+ *
+ * Every language is a flat object mapping a key to its text. `_name` is the
+ * language's own name, shown in the language selector. To add a language,
+ * copy one block, translate it and add a matching entry to LOCALES.
+ * Missing keys automatically fall back to English (see `t()`).
+ */
 const I18N = {
   de: {
     _name: 'Deutsch',
@@ -85,6 +92,13 @@ const I18N = {
     catNone: 'Geen', catBlue: 'Blauw', catGreen: 'Groen', catRed: 'Rood', catPurple: 'Paars', catOrange: 'Oranje', catYellow: 'Geel', overview: 'Overzicht', total: 'Totaal', untitled: 'Zonder titel', defaultList: 'Taken', defaultBucket: 'Te doen', convertToTask: 'Naar taken kopiëren'
   }
 };
+/** BCP-47 locale per language, used for date and time formatting. */
 const LOCALES = { de: 'de-DE', en: 'en-GB', fr: 'fr-FR', nl: 'nl-NL' };
+/** The active language code; set at start-up and in the settings. */
 let LANG = 'de';
+/**
+ * Translates a key into the active language.
+ * Falls back to English, and finally to the key itself, so a missing
+ * translation is visible but never breaks the user interface.
+ */
 function t(key) { return (I18N[LANG] && I18N[LANG][key]) || I18N.en[key] || key; }

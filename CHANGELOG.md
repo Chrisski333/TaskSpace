@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1
+
+- Release-Workflow: Build und Upload getrennt; Upload per GitHub CLI mit automatischen Wiederholungen (behebt „408 Request Timeout“ beim Windows-Upload)
+- Windows: Installer (`-setup.exe`) und portable Version (`-portable.exe`) haben jetzt unterschiedliche Dateinamen (vorher identisch, was den Upload kollidieren ließ)
+- Aktualisiert: Electron 45, electron-builder 26, GitHub Actions checkout/setup-node/upload-artifact v7, download-artifact v8, Node.js aktuelle LTS
+- Dependabot hält Actions und npm-Pakete künftig automatisch aktuell
+- Quellcode ausführlich auf Englisch kommentiert
+
 ## 1.0.0
 
 Erste Version von TaskSpace.

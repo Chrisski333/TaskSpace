@@ -1,0 +1,13 @@
+# Keeps all components up to date automatically: Dependabot opens a pull
+# request every week when a newer version of a GitHub Action or an npm
+# package (Electron, electron-builder) is available.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly

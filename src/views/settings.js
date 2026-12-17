@@ -1,9 +1,14 @@
-/* TaskSpace – Einstellungen */
+/**
+ * TaskSpace – settings: language, theme, first day of week, working hours,
+ * JSON backup / restore, iCalendar import / export, and an "about" section
+ * that shows the colour palette derived from the logo.
+ */
 const SettingsView = {
   render(view) {
     const st = Store.data.settings;
     const w = h('<div class="settings"></div>');
     const sec = (title) => { const s = h(`<section><h3>${esc(title)}</h3></section>`); w.appendChild(s); return s; };
+// Helper: labelled <select> that calls onChange with the new value.
     const sel = (label, value, opts, onChange) => {
       const l = h(`<label class="field">${esc(label)}<select>${opts.map(([v, n]) => `<option value="${v}">${esc(n)}</option>`).join('')}</select></label>`);
       const s = $('select', l); s.value = value; s.onchange = () => onChange(s.value); return l;
@@ -20,13 +25,16 @@ const SettingsView = {
 
     const d = sec(t('data'));
     const stamp = D.ymd(new Date());
+// Full backup of all data as JSON.
     d.appendChild(btn('⬇ ' + esc(t('exportData')), async () => { if (await window.api.exportFile({ name: `taskspace-${stamp}.json`, content: JSON.stringify(Store.data, null, 2), filters: [{ name: 'JSON', extensions: ['json'] }] })) toast(t('exported')); }));
+// Restore replaces all current data after a basic format check and confirmation.
     d.appendChild(btn('⬆ ' + esc(t('importData')), async () => {
       const txt = await window.api.importFile({ filters: [{ name: 'JSON', extensions: ['json'] }] }); if (!txt) return;
       try { const obj = JSON.parse(txt); if (!obj.tasks || !obj.events) throw new Error('format'); if (!confirm(t('importData') + '?')) return; Store.data = Object.assign(Store.defaults(), obj); App.refresh(); toast(t('imported')); } catch (e) { alert(e.message); }
     }));
     d.appendChild(h('<br>'));
     d.appendChild(btn('📅 ' + esc(t('exportIcs')), async () => { if (await window.api.exportFile({ name: `taskspace-${stamp}.ics`, content: ICS.export(Store.data), filters: [{ name: 'iCalendar', extensions: ['ics'] }] })) toast(t('exported')); }));
+// iCalendar import adds events and tasks (tasks go into the first list).
     d.appendChild(btn('📅 ' + esc(t('importIcs')), async () => {
       const txt = await window.api.importFile({ filters: [{ name: 'iCalendar', extensions: ['ics', 'ical'] }] }); if (!txt) return;
       const r = ICS.import(txt);

@@ -1,0 +1,214 @@
+/* TaskSpace – gemeinsame Hilfsfunktionen, Datenspeicher, Dialoge */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+
+/* ---------- Datum ---------- */
+const D = {
+  ymd: (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+  ymdhm: (d) => `${D.ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`,
+  parse: (s) => { if (!s) return null; const [a, b] = s.split('T'); const [y, m, d] = a.split('-').map(Number); const [h, mi] = (b || '00:00').split(':').map(Number); return new Date(y, m - 1, d, h || 0, mi || 0); },
+  today: () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; },
+  addDays: (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; },
+  addMonths: (d, n) => { const x = new Date(d); x.setDate(1); x.setMonth(x.getMonth() + n); return x; },
+  sameDay: (a, b) => a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(),
+  startOfWeek: (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); const ws = Store.data.settings.weekStart === 'sunday' ? 0 : 1; const diff = (x.getDay() - ws + 7) % 7; return D.addDays(x, -diff); },
+  diffDays: (a, b) => Math.round((D.parse(D.ymd(b)) - D.parse(D.ymd(a))) / 86400000),
+  loc: () => LOCALES[LANG],
+  fmt: (d, o) => d ? d.toLocaleDateString(D.loc(), o || { weekday: 'short', day: 'numeric', month: 'short' }) : '',
+  fmtLong: (d) => d.toLocaleDateString(D.loc(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+  fmtTime: (d) => d.toLocaleTimeString(D.loc(), { hour: '2-digit', minute: '2-digit' }),
+  dayName: (i, style = 'short') => new Date(2024, 0, 7 + i).toLocaleDateString(D.loc(), { weekday: style }), // 2024-01-07 = Sonntag
+  isWeekend: (d) => d.getDay() === 0 || d.getDay() === 6,
+  isoWeek: (d) => { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = x.getUTCDay() || 7; x.setUTCDate(x.getUTCDate() + 4 - n); const y = new Date(Date.UTC(x.getUTCFullYear(), 0, 1)); return Math.ceil(((x - y) / 86400000 + 1) / 7); }
+};
+
+const CATEGORIES = ['none', 'orange', 'blue', 'green', 'red', 'purple', 'yellow'];
+const catColor = (c) => !c || c === 'none' ? 'var(--brand-500)' : `var(--cat-${c})`;
+const catLabel = (c) => t('cat' + c[0].toUpperCase() + c.slice(1));
+
+/* ---------- Datenspeicher ---------- */
+const Store = {
+  data: null,
+  _timer: null,
+  defaults() {
+    const listId = uid(), planId = uid();
+    const b1 = uid(), b2 = uid(), b3 = uid();
+    const today = D.today();
+    return {
+      version: 1,
+      settings: { lang: null, theme: 'light', weekStart: 'monday', workStart: 8, workEnd: 17, calView: 'week', showCompleted: false, ganttZoom: 24 },
+      lists: [{ id: listId, name: null, color: 'orange', isDefault: true }],
+      tasks: [],
+      events: [],
+      plans: [{ id: planId, name: 'TaskSpace', buckets: [{ id: b1, name: null }, { id: b2, name: 'Backlog' }, { id: b3, name: 'Review' }] }],
+      cards: [],
+      projects: []
+    };
+  },
+  async load() {
+    let d = null;
+    try { d = await window.api.load(); } catch { d = JSON.parse(localStorage.getItem('taskspace') || 'null'); }
+    this.data = Object.assign(this.defaults(), d || {});
+    this.data.settings = Object.assign(this.defaults().settings, this.data.settings || {});
+  },
+  save() {
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => {
+      if (window.api) window.api.save(this.data); else localStorage.setItem('taskspace', JSON.stringify(this.data));
+    }, 250);
+  }
+};
+
+/* ---------- UI-Helfer ---------- */
+function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2200); }
+
+function h(html) { const tpl = document.createElement('template'); tpl.innerHTML = html.trim(); return tpl.content.firstElementChild; }
+
+function btn(label, onClick, cls = '') { const b = document.createElement('button'); b.className = 'btn ' + cls; b.innerHTML = label; b.onclick = onClick; return b; }
+
+/** Modaler Dialog. fields: [{key,label,type,options,value,row}] ; liefert Promise<values|null|'delete'> */
+function modal({ title, fields = [], body = null, onDelete = false, okLabel }) {
+  return new Promise(resolve => {
+    const root = $('#modal-root');
+    const bg = h(`<div class="modal-bg"><div class="modal"><div class="mh">${esc(title)}</div><div class="mb"></div><div class="mf"></div></div></div>`);
+    const mb = $('.mb', bg), mf = $('.mf', bg);
+    const inputs = {};
+    let rowEl = null;
+    fields.forEach(f => {
+      const lab = h(`<label class="field">${esc(f.label)}</label>`);
+      let inp;
+      if (f.type === 'select') { inp = document.createElement('select'); f.options.forEach(([v, l]) => { const o = document.createElement('option'); o.value = v; o.textContent = l; inp.appendChild(o); }); inp.value = f.value ?? ''; }
+      else if (f.type === 'textarea') { inp = document.createElement('textarea'); inp.value = f.value ?? ''; }
+      else if (f.type === 'checkbox') { inp = document.createElement('input'); inp.type = 'checkbox'; inp.checked = !!f.value; lab.innerHTML = ''; lab.style.display = 'flex'; lab.style.gap = '8px'; lab.style.alignItems = 'center'; lab.append(inp, document.createTextNode(f.label)); }
+      else { inp = document.createElement('input'); inp.type = f.type || 'text'; inp.value = f.value ?? ''; if (f.min !== undefined) inp.min = f.min; if (f.max !== undefined) inp.max = f.max; }
+      if (f.type !== 'checkbox') lab.appendChild(inp);
+      inputs[f.key] = inp;
+      if (f.row) { if (!rowEl) { rowEl = h('<div class="row"></div>'); mb.appendChild(rowEl); } rowEl.appendChild(lab); }
+      else { rowEl = null; mb.appendChild(lab); }
+    });
+    if (body) mb.appendChild(body);
+    const close = (v) => { bg.remove(); document.removeEventListener('keydown', onKey); resolve(v); };
+    const collect = () => { const o = {}; for (const k in inputs) o[k] = inputs[k].type === 'checkbox' ? inputs[k].checked : inputs[k].value; return o; };
+    if (onDelete) mf.appendChild(btn(t('delete'), () => { if (confirm(t('confirmDelete'))) close('delete'); }, 'danger'));
+    mf.appendChild(h('<span class="spacer"></span>'));
+    mf.appendChild(btn(t('cancel'), () => close(null)));
+    mf.appendChild(btn(okLabel || t('save'), () => close(collect()), 'primary'));
+    const onKey = (e) => { if (e.key === 'Escape') close(null); if (e.key === 'Enter' && e.target.tagName === 'INPUT') close(collect()); };
+    document.addEventListener('keydown', onKey);
+    bg.addEventListener('mousedown', e => { if (e.target === bg) close(null); });
+    root.appendChild(bg);
+    const first = mb.querySelector('input,textarea,select'); if (first) setTimeout(() => first.focus(), 30);
+  });
+}
+async function prompt2(title, value = '') { const r = await modal({ title, fields: [{ key: 'v', label: t('name'), value }] }); return r ? r.v.trim() : null; }
+
+/* ---------- Wiederholung ---------- */
+function nextRepeat(dateStr, rep) {
+  const d = D.parse(dateStr) || D.today();
+  if (rep === 'daily') d.setDate(d.getDate() + 1);
+  else if (rep === 'weekly') d.setDate(d.getDate() + 7);
+  else if (rep === 'monthly') d.setMonth(d.getMonth() + 1);
+  else if (rep === 'yearly') d.setFullYear(d.getFullYear() + 1);
+  return dateStr && dateStr.includes('T') ? D.ymdhm(d) : D.ymd(d);
+}
+/** Alle Vorkommen eines (ggf. wiederkehrenden) Termins im Zeitraum [from, to) */
+function occurrences(ev, from, to) {
+  const out = [];
+  let s = D.parse(ev.start), e = D.parse(ev.end) || s;
+  const len = e - s;
+  let guard = 0;
+  while (s < to && guard++ < 2000) {
+    const ee = new Date(s.getTime() + len);
+    if (ee >= from || D.sameDay(s, from)) out.push({ ev, start: new Date(s), end: ee });
+    if (!ev.repeat || ev.repeat === 'none') break;
+    s = D.parse(nextRepeat(D.ymdhm(s), ev.repeat));
+    if (ev.repeatUntil && s > D.addDays(D.parse(ev.repeatUntil), 1)) break;
+  }
+  return out;
+}
+
+/* ---------- iCalendar ---------- */
+const ICS = {
+  dt: (s, allDay) => { const d = D.parse(s); return allDay ? `;VALUE=DATE:${D.ymd(d).replace(/-/g, '')}` : `:${D.ymd(d).replace(/-/g, '')}T${pad(d.getHours())}${pad(d.getMinutes())}00`; },
+  escT: (s) => String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;'),
+  export(data) {
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TaskSpace//TaskSpace 1.0//EN'];
+    const rr = { daily: 'DAILY', weekly: 'WEEKLY', monthly: 'MONTHLY', yearly: 'YEARLY' };
+    data.events.forEach(e => {
+      L.push('BEGIN:VEVENT', `UID:${e.id}@taskspace`, `SUMMARY:${ICS.escT(e.title)}`, `DTSTART${ICS.dt(e.start, e.allDay)}`);
+      L.push(`DTEND${ICS.dt(e.allDay ? D.ymd(D.addDays(D.parse(e.end || e.start), 1)) : e.end, e.allDay)}`);
+      if (e.location) L.push(`LOCATION:${ICS.escT(e.location)}`);
+      if (e.notes) L.push(`DESCRIPTION:${ICS.escT(e.notes)}`);
+      if (rr[e.repeat]) L.push(`RRULE:FREQ=${rr[e.repeat]}`);
+      if (e.reminder) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${ICS.escT(e.title)}`, `TRIGGER:-PT${e.reminder}M`, 'END:VALARM');
+      L.push('END:VEVENT');
+    });
+    data.tasks.forEach(x => {
+      L.push('BEGIN:VTODO', `UID:${x.id}@taskspace`, `SUMMARY:${ICS.escT(x.title)}`);
+      if (x.due) L.push(`DUE;VALUE=DATE:${x.due.replace(/-/g, '')}`);
+      if (x.notes) L.push(`DESCRIPTION:${ICS.escT(x.notes)}`);
+      L.push(`STATUS:${x.done ? 'COMPLETED' : 'NEEDS-ACTION'}`, `PRIORITY:${{ urgent: 1, high: 3, normal: 5, low: 9 }[x.priority || 'normal']}`, 'END:VTODO');
+    });
+    L.push('END:VCALENDAR');
+    return L.join('\r\n');
+  },
+  parseDate(v) {
+    const m = v.match(/(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/); if (!m) return null;
+    if (!m[4]) return { s: `${m[1]}-${m[2]}-${m[3]}`, allDay: true };
+    let d = new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]);
+    if (/Z$/.test(v)) d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]));
+    return { s: D.ymdhm(d), allDay: false };
+  },
+  import(text) {
+    const lines = text.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').split(/\r?\n/);
+    const unesc = (s) => s.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1');
+    const res = { events: [], tasks: [] }; let cur = null, type = null, inAlarm = false;
+    for (const line of lines) {
+      if (line === 'BEGIN:VEVENT' || line === 'BEGIN:VTODO') { cur = {}; type = line.slice(6); continue; }
+      if (line === 'BEGIN:VALARM') { inAlarm = true; continue; }
+      if (line === 'END:VALARM') { inAlarm = false; continue; }
+      if (line === 'END:VEVENT' || line === 'END:VTODO') { (type === 'VEVENT' ? res.events : res.tasks).push(cur); cur = null; continue; }
+      if (!cur) continue;
+      const i = line.indexOf(':'); if (i < 0) continue;
+      const key = line.slice(0, i).split(';')[0].toUpperCase(), val = line.slice(i + 1);
+      if (inAlarm) { if (key === 'TRIGGER') { const m = val.match(/-P(?:T)?(?:(\d+)H)?(?:(\d+)M)?/); if (m) cur.reminder = (+(m[1] || 0)) * 60 + (+(m[2] || 0)); } continue; }
+      if (key === 'SUMMARY') cur.title = unesc(val);
+      else if (key === 'DESCRIPTION') cur.notes = unesc(val);
+      else if (key === 'LOCATION') cur.location = unesc(val);
+      else if (key === 'DTSTART') { const p = ICS.parseDate(val); if (p) { cur.start = p.s; cur.allDay = p.allDay; } }
+      else if (key === 'DTEND') { const p = ICS.parseDate(val); if (p) cur.end = p.allDay ? D.ymd(D.addDays(D.parse(p.s), -1)) : p.s; }
+      else if (key === 'DUE') { const p = ICS.parseDate(val); if (p) cur.due = p.s.slice(0, 10); }
+      else if (key === 'STATUS') cur.done = val === 'COMPLETED';
+      else if (key === 'RRULE') { const m = val.match(/FREQ=(\w+)/); if (m) cur.repeat = m[1].toLowerCase(); }
+    }
+    return res;
+  }
+};
+
+/* ---------- Erinnerungen ---------- */
+const Reminders = {
+  fired: new Set(),
+  check() {
+    const now = new Date(), soon = new Date(now.getTime() + 24 * 3600000);
+    Store.data.events.forEach(ev => {
+      if (!ev.reminder && ev.reminder !== 0 || ev.reminder === '') return;
+      occurrences(ev, D.today(), soon).forEach(o => {
+        const at = new Date(o.start.getTime() - ev.reminder * 60000);
+        const key = ev.id + o.start.getTime();
+        if (at <= now && now - at < 60000 * 5 && !this.fired.has(key)) {
+          this.fired.add(key);
+          new Notification('TaskSpace – ' + ev.title, { body: `${D.fmt(o.start)} ${ev.allDay ? t('allDay') : D.fmtTime(o.start)}${ev.location ? ' · ' + ev.location : ''}`, icon: '../assets/icon.svg' });
+        }
+      });
+    });
+    Store.data.tasks.forEach(x => {
+      if (!x.remind || x.done) return;
+      const at = D.parse(x.remind), key = x.id + x.remind;
+      if (at <= now && now - at < 60000 * 5 && !this.fired.has(key)) { this.fired.add(key); new Notification('TaskSpace – ' + t('reminder'), { body: x.title, icon: '../assets/icon.svg' }); }
+    });
+  },
+  start() { this.check(); setInterval(() => this.check(), 30000); }
+};

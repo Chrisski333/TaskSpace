@@ -126,7 +126,7 @@ const TasksView = {
     if (x.category && x.category !== 'none') meta.push(`<span class="swatch" style="background:${catColor(x.category)}"></span>`);
     const r = h(`<div class="task ${x.done ? 'done' : ''} ${App.state.selTask === x.id ? 'sel' : ''}">
       <button class="check ${x.done ? 'done' : ''}">✓</button>
-      <div class="body"><div class="ttl">${esc(x.title)}</div>${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}</div>
+      <div class="body"><div class="ttl">${esc(x.title)}</div>${meta.length ? `<div class="meta">${meta.map(m => `<span>${m}</span>`).join('')}</div>` : ''}</div>
       <button class="star ${x.important ? 'on' : ''}">${x.important ? '★' : '☆'}</button></div>`);
     $('.check', r).onclick = (e) => { e.stopPropagation(); this.toggleDone(x); App.refresh(); };
     $('.star', r).onclick = (e) => { e.stopPropagation(); x.important = !x.important; App.refresh(); };

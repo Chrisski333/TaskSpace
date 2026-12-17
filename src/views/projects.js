@@ -133,7 +133,7 @@ const ProjectsView = {
     for (let i = 0; i < days; i++) {
       const d = D.addDays(s0, i);
       if (d.getMonth() !== m || i === 0) { m = d.getMonth(); head.appendChild(h(`<div class="gm" style="left:${i * px}px;width:${(new Date(d.getFullYear(), m + 1, 0).getDate() - d.getDate() + 1) * px}px">${esc(d.toLocaleDateString(D.loc(), { month: 'long', year: 'numeric' }))}</div>`)); }
-      if (px >= 14) head.appendChild(h(`<div class="gd" style="left:${i * px}px;width:${px}px">${px >= 22 ? esc(D.dayName(d.getDay(), 'narrow')) : ''}${d.getDate()}</div>`));
+      if (px >= 14) head.appendChild(h(`<div class="gd" style="left:${i * px}px;width:${px}px">${px >= 32 ? esc(D.dayName(d.getDay(), 'narrow')) + ' ' : ''}${d.getDate()}</div>`));
       else if (d.getDay() === 1) head.appendChild(h(`<div class="gd" style="left:${i * px}px;width:${px * 7}px">${d.getDate()}.${d.getMonth() + 1}</div>`));
       if (D.isWeekend(d)) body.appendChild(h(`<div class="gwknd" style="left:${i * px}px;width:${px}px"></div>`));
     }

@@ -71,3 +71,20 @@ src/core.js        Datenspeicher, Datum, Dialoge, iCalendar, Erinnerungen
 src/views/         Aufgaben, Kalender, Planer, Projekte, Einstellungen
 assets/            Logo (SVG) und App-Icons
 ```
+
+## Release erstellen
+
+1. Version in `package.json` erhöhen und `CHANGELOG.md` ergänzen.
+2. Tag setzen und pushen:
+
+```bash
+git tag v1.0.0
+```
+
+```bash
+git push origin v1.0.0
+```
+
+Der Workflow `.github/workflows/release.yml` baut dann auf GitHub für Linux (AppImage, .deb), macOS (.dmg, .zip; Intel und Apple Silicon) und Windows (Installer, portable .exe) und hängt alle Dateien an das Release `v1.0.0` an. Er lässt sich auch manuell unter *Actions → Release → Run workflow* starten (dann nur als Build-Artefakte, ohne Release).
+
+Hinweis: Die macOS- und Windows-Pakete sind nicht signiert. macOS zeigt beim ersten Start eine Warnung (Rechtsklick → Öffnen), Windows SmartScreen ebenfalls.

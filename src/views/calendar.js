@@ -52,7 +52,7 @@ const CalendarView = {
       const n = Store.data.events.filter(e => calOf(e).id === c.id).length;
       const a = h(`<a class="cal-item ${c.visible ? '' : 'off'}" title="${esc(t('showHide'))}">
         <span class="cal-box" style="--c:${catColor(c.color)}">${c.visible ? icon('check', 12) : ''}</span>
-        <span class="cal-name">${esc(c.name)}</span><span class="count">${n || ''}</span>
+        <span class="cal-name">${esc(c.name)}</span>${Sync.mark(c)}<span class="count">${n || ''}</span>
         <button class="cal-edit" title="${esc(t('edit'))}">${icon('edit', 14)}</button></a>`);
       a.onclick = () => { c.visible = !c.visible; App.refresh(); };
       a.ondblclick = (e) => { e.preventDefault(); this.editCalendar(c); };
@@ -145,6 +145,8 @@ const CalendarView = {
    *  keeping its duration. `minutes` = null keeps the original time of day. */
   dropMove(e, day, minutes) {
     const id = e.dataTransfer.getData('text/ev'); const ev = Store.data.events.find(x => x.id === id); if (!ev) return;
+    // Events of subscribed (read-only) calendars cannot be moved.
+    if (calOf(ev).remote?.readOnly) return toast(t('readOnly'));
     const s = D.parse(ev.start), en = D.parse(ev.end) || s, len = en - s;
     const ns = new Date(day); if (minutes === null) ns.setHours(s.getHours(), s.getMinutes()); else ns.setMinutes(minutes);
     ev.start = ev.allDay ? D.ymd(ns) : D.ymdhm(ns);
@@ -229,13 +231,15 @@ const CalendarView = {
       const s = new Date(day || D.today()); if (s.getHours() === 0 && s.getMinutes() === 0 && !allDay) s.setHours(Math.max(new Date().getHours() + 1, Store.data.settings.workStart) % 24, 0);
       // New events go into the default calendar, or the first visible one.
       const cals = Store.data.calendars;
-      const calId = (cals.find(c => c.isDefault && c.visible) || cals.find(c => c.visible) || cals[0]).id;
+      const writable = cals.filter(c => !c.remote?.readOnly);
+      const calId = (writable.find(c => c.isDefault && c.visible) || writable.find(c => c.visible) || writable[0] || cals[0]).id;
       ev = { id: uid(), calendarId: calId, title: '', start: D.ymdhm(s), end: D.ymdhm(new Date(s.getTime() + 3600000)), allDay, location: '', notes: '', category: 'none', repeat: 'none', reminder: 15 };
     }
     const sd = D.parse(ev.start), ed = D.parse(ev.end) || sd;
     const r = await modal({ title: isNew ? t('newEvent') : t('event'), onDelete: !isNew, fields: [
       { key: 'title', label: t('title'), value: ev.title },
-      { key: 'calendarId', label: t('calendar'), type: 'select', value: calOf(ev).id, options: Store.data.calendars.map(c => [c.id, c.name]) },
+      // Read-only calendars (subscriptions) are only offered for their own events.
+      { key: 'calendarId', label: t('calendar'), type: 'select', value: calOf(ev).id, options: Store.data.calendars.filter(c => !c.remote?.readOnly || c.id === calOf(ev).id).map(c => [c.id, c.name]) },
       { key: 'location', label: t('location'), value: ev.location },
       { key: 'sd', label: t('start'), type: 'date', value: D.ymd(sd), row: true }, { key: 'st', label: '', type: 'time', value: `${pad(sd.getHours())}:${pad(sd.getMinutes())}`, row: true },
       { key: 'ed', label: t('end'), type: 'date', value: D.ymd(ed), row: true }, { key: 'et', label: '', type: 'time', value: `${pad(ed.getHours())}:${pad(ed.getMinutes())}`, row: true },
@@ -245,6 +249,8 @@ const CalendarView = {
       { key: 'category', label: t('category'), type: 'select', value: ev.category || 'none', options: CATEGORIES.map(c => [c, catLabel(c)]) },
       { key: 'notes', label: t('notes'), type: 'textarea', value: ev.notes }] });
     if (!r) return;
+    // Events in read-only calendars can be viewed but not changed.
+    if (!isNew && calOf(ev).remote?.readOnly) return toast(t('readOnly'));
     if (r === 'delete') { Store.data.events = Store.data.events.filter(x => x.id !== ev.id); return App.refresh(); }
     Object.assign(ev, { calendarId: r.calendarId, title: r.title.trim() || t('untitled'), location: r.location, notes: r.notes, allDay: r.allDay, category: r.category, repeat: r.repeat, reminder: r.reminder === '' ? '' : +r.reminder });
     ev.start = r.allDay ? r.sd : `${r.sd}T${r.st || '00:00'}`;

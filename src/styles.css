@@ -283,3 +283,18 @@ svg.ico .f { fill: currentColor; stroke: none; }
 .cal-item:hover .cal-edit { visibility: visible; }
 .cal-item .count { margin-left: auto; }
 .cal-item .cal-edit { margin-left: 0; }
+
+/* ---------- Update banner, sync indicator, accounts (1.1.0) ---------- */
+#update-banner { display: flex; align-items: center; gap: 10px; padding: 8px 20px; background: var(--brand-100); border-bottom: 1px solid var(--brand-300); color: var(--brand-800); }
+[data-theme="dark"] #update-banner { background: var(--selected); color: var(--text); }
+#update-banner > span { flex: 1; font-weight: 600; }
+#sync-ind { color: var(--text-muted); opacity: 0; transition: opacity .2s; display: flex; }
+#sync-ind.on { opacity: 1; color: var(--brand-500); }
+#sync-ind.on svg { animation: spin 1.2s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.account-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.account-row .grow { flex: 1; min-width: 0; }
+.account-row .prov { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; background: var(--brand-100); color: var(--brand-600); }
+.settings section > .btn.primary { margin-top: 12px; }
+/* Small markers next to synchronised (cloud) and read-only (lock) calendars and lists. */
+.remote-mark { color: var(--text-muted); display: inline-flex; }

@@ -113,6 +113,8 @@ const Store = {
     clearTimeout(this._timer);
     this._timer = setTimeout(() => {
       if (window.api) window.api.save(this.data); else localStorage.setItem('taskspace', JSON.stringify(this.data));
+      // Push changes in synchronised calendars / lists to their providers.
+      if (typeof Sync !== 'undefined') Sync.schedule();
     }, 250);
   }
 };
@@ -223,6 +225,53 @@ const ICS = {
   dt: (s, allDay) => { const d = D.parse(s); return allDay ? `;VALUE=DATE:${D.ymd(d).replace(/-/g, '')}` : `:${D.ymd(d).replace(/-/g, '')}T${pad(d.getHours())}${pad(d.getMinutes())}00`; },
   /** Escapes text values as required by RFC 5545 (backslash, newline, comma, semicolon). */
   escT: (s) => String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;'),
+  /** Current time in UTC as required for DTSTAMP. */
+  stamp: () => new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, ''),
+  /**
+   * Folds lines longer than 75 octets as RFC 5545 requires (continuation
+   * lines start with a space). Strict servers such as iCloud reject
+   * unfolded long lines.
+   */
+  fold(line) {
+    const bytes = new TextEncoder().encode(line);
+    if (bytes.length <= 75) return line;
+    const out = []; let cur = '', len = 0;
+    for (const ch of line) {
+      const n = new TextEncoder().encode(ch).length;
+      if (len + n > (out.length ? 74 : 75)) { out.push(cur); cur = ''; len = 0; }
+      cur += ch; len += n;
+    }
+    out.push(cur);
+    return out.join('\r\n ');
+  },
+  /** VEVENT lines for one event. `uid` defaults to the event's own id. */
+  eventLines(e, uid) {
+    const rr = { daily: 'DAILY', weekly: 'WEEKLY', monthly: 'MONTHLY', yearly: 'YEARLY' };
+    const L = ['BEGIN:VEVENT', `UID:${uid || e.remote?.uid || e.id + '@taskspace'}`, `DTSTAMP:${ICS.stamp()}`, `SUMMARY:${ICS.escT(e.title)}`, `DTSTART${ICS.dt(e.start, e.allDay)}`];
+    // iCalendar all-day events use an exclusive end date, so add one day.
+    L.push(`DTEND${ICS.dt(e.allDay ? D.ymd(D.addDays(D.parse(e.end || e.start), 1)) : e.end, e.allDay)}`);
+    if (e.location) L.push(`LOCATION:${ICS.escT(e.location)}`);
+    if (e.notes) L.push(`DESCRIPTION:${ICS.escT(e.notes)}`);
+    if (rr[e.repeat]) L.push(`RRULE:FREQ=${rr[e.repeat]}`);
+    if (e.reminder !== '' && e.reminder != null) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${ICS.escT(e.title)}`, `TRIGGER:-PT${+e.reminder}M`, 'END:VALARM');
+    L.push('END:VEVENT');
+    return L;
+  },
+  /** VTODO lines for one task. */
+  todoLines(x, uid) {
+    const L = ['BEGIN:VTODO', `UID:${uid || x.remote?.uid || x.id + '@taskspace'}`, `DTSTAMP:${ICS.stamp()}`, `SUMMARY:${ICS.escT(x.title)}`];
+    if (x.due) L.push(`DUE;VALUE=DATE:${x.due.replace(/-/g, '')}`);
+    if (x.notes) L.push(`DESCRIPTION:${ICS.escT(x.notes)}`);
+    L.push(`STATUS:${x.done ? 'COMPLETED' : 'NEEDS-ACTION'}`, `PRIORITY:${{ urgent: 1, high: 3, normal: 5, low: 9 }[x.priority || 'normal']}`);
+    if (x.done) L.push(`COMPLETED:${ICS.stamp()}`, 'PERCENT-COMPLETE:100');
+    L.push('END:VTODO');
+    return L;
+  },
+  /** Wraps component lines into a complete, folded VCALENDAR document. */
+  wrap(lines, name) {
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TaskSpace//TaskSpace//EN', ...(name ? [`X-WR-CALNAME:${ICS.escT(name)}`] : []), ...lines, 'END:VCALENDAR'];
+    return L.map(ICS.fold).join('\r\n') + '\r\n';
+  },
   /**
    * Serialises events and tasks into an .ics document (CRLF line endings).
    * With `calendarId` only that calendar's events are exported (and no
@@ -230,28 +279,12 @@ const ICS = {
    * Outlook, Thunderbird and others use as the name of the imported calendar.
    */
   export(data, calendarId = null) {
-    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TaskSpace//TaskSpace//EN'];
     const cal = calendarId && data.calendars.find(c => c.id === calendarId);
-    if (cal) L.push(`X-WR-CALNAME:${ICS.escT(cal.name)}`);
-    const rr = { daily: 'DAILY', weekly: 'WEEKLY', monthly: 'MONTHLY', yearly: 'YEARLY' };
-    data.events.filter(e => !cal || e.calendarId === cal.id).forEach(e => {
-      L.push('BEGIN:VEVENT', `UID:${e.id}@taskspace`, `SUMMARY:${ICS.escT(e.title)}`, `DTSTART${ICS.dt(e.start, e.allDay)}`);
-      // iCalendar all-day events use an exclusive end date, so add one day.
-      L.push(`DTEND${ICS.dt(e.allDay ? D.ymd(D.addDays(D.parse(e.end || e.start), 1)) : e.end, e.allDay)}`);
-      if (e.location) L.push(`LOCATION:${ICS.escT(e.location)}`);
-      if (e.notes) L.push(`DESCRIPTION:${ICS.escT(e.notes)}`);
-      if (rr[e.repeat]) L.push(`RRULE:FREQ=${rr[e.repeat]}`);
-      if (e.reminder) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${ICS.escT(e.title)}`, `TRIGGER:-PT${e.reminder}M`, 'END:VALARM');
-      L.push('END:VEVENT');
-    });
-    (cal ? [] : data.tasks).forEach(x => {
-      L.push('BEGIN:VTODO', `UID:${x.id}@taskspace`, `SUMMARY:${ICS.escT(x.title)}`);
-      if (x.due) L.push(`DUE;VALUE=DATE:${x.due.replace(/-/g, '')}`);
-      if (x.notes) L.push(`DESCRIPTION:${ICS.escT(x.notes)}`);
-      L.push(`STATUS:${x.done ? 'COMPLETED' : 'NEEDS-ACTION'}`, `PRIORITY:${{ urgent: 1, high: 3, normal: 5, low: 9 }[x.priority || 'normal']}`, 'END:VTODO');
-    });
-    L.push('END:VCALENDAR');
-    return L.join('\r\n');
+    const lines = [
+      ...data.events.filter(e => !cal || e.calendarId === cal.id).flatMap(e => ICS.eventLines(e)),
+      ...(cal ? [] : data.tasks).flatMap(x => ICS.todoLines(x))
+    ];
+    return ICS.wrap(lines, cal ? cal.name : '');
   },
   /** Parses DATE or DATE-TIME values; UTC times (suffix Z) are converted to local time. */
   parseDate(v) {
@@ -278,13 +311,15 @@ const ICS = {
       const key = line.slice(0, i).split(';')[0].toUpperCase(), val = line.slice(i + 1);
       // Inside VALARM only the trigger matters: "-PT15M" → reminder 15 minutes before.
       if (inAlarm) { if (key === 'TRIGGER') { const m = val.match(/-P(?:T)?(?:(\d+)H)?(?:(\d+)M)?/); if (m) cur.reminder = (+(m[1] || 0)) * 60 + (+(m[2] || 0)); } continue; }
-      if (key === 'SUMMARY') cur.title = unesc(val);
+      if (key === 'UID') cur.uid = val;
+      else if (key === 'SUMMARY') cur.title = unesc(val);
       else if (key === 'DESCRIPTION') cur.notes = unesc(val);
       else if (key === 'LOCATION') cur.location = unesc(val);
       else if (key === 'DTSTART') { const p = ICS.parseDate(val); if (p) { cur.start = p.s; cur.allDay = p.allDay; } }
       else if (key === 'DTEND') { const p = ICS.parseDate(val); if (p) cur.end = p.allDay ? D.ymd(D.addDays(D.parse(p.s), -1)) : p.s; }
       else if (key === 'DUE') { const p = ICS.parseDate(val); if (p) cur.due = p.s.slice(0, 10); }
       else if (key === 'STATUS') cur.done = val === 'COMPLETED';
+      else if (key === 'PRIORITY') { const n = +val; cur.priority = !n ? 'normal' : n <= 2 ? 'urgent' : n <= 4 ? 'high' : n <= 6 ? 'normal' : 'low'; }
       else if (key === 'RRULE') { const m = val.match(/FREQ=(\w+)/); if (m) cur.repeat = m[1].toLowerCase(); }
     }
     return res;

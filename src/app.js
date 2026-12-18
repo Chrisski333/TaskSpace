@@ -77,7 +77,41 @@ const App = {
       case 'import:json': return SettingsView.importJson();
       case 'export:json': return SettingsView.exportJson();
       case 'about': this.go('settings'); return $('#about')?.scrollIntoView();
+      case 'update:check': return this.checkUpdates(true);
+      case 'account:add': this.go('settings'); return SettingsView.addAccount();
+      case 'sync:now': return Sync.syncAll();
     }
+  },
+  /**
+   * Checks GitHub for a newer version (lib/updates.js).
+   * interactive = true: started by the user – always report the result
+   * (also "up to date" and errors). Otherwise (automatic check at start-up)
+   * only a newer version is announced, in a banner above the content.
+   */
+  async checkUpdates(interactive = false) {
+    const out = $('#update-result');
+    if (interactive && out) out.textContent = t('checking');
+    let info;
+    try { info = await window.api.checkUpdates(); }
+    catch (e) {
+      if (interactive) { const msg = `${t('updateError')}: ${e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}`; if ($('#update-result')) $('#update-result').textContent = msg; else toast(msg); }
+      return;
+    }
+    if (!info.newer) { if (interactive) { if ($('#update-result')) $('#update-result').textContent = t('upToDate'); else toast(t('upToDate')); } return; }
+    // Banner with download and release-notes buttons.
+    $('#update-banner')?.remove();
+    const b = h(`<div id="update-banner">${icon('update')}<span>${esc(t('updateAvailable').replace('{v}', info.latest))}</span></div>`);
+    b.appendChild(btn(icon('download') + ' ' + esc(t('download')), () => window.api.openDownload(info.download), 'primary'));
+    b.appendChild(btn(esc(t('releaseNotes')), () => window.api.openDownload(info.page)));
+    b.appendChild(btn(icon('close', 14), () => b.remove(), 'icon'));
+    $('#main').insertBefore(b, $('#view'));
+    if ($('#update-result')) $('#update-result').textContent = t('updateAvailable').replace('{v}', info.latest);
+  },
+  /** Spinning sync symbol in the header while a synchronisation runs. */
+  syncIndicator(on) {
+    let el = $('#sync-ind');
+    if (!el) { el = h(`<span id="sync-ind" title="${esc(t('syncing'))}">${icon('sync')}</span>`); $('#topbar').appendChild(el); }
+    el.classList.toggle('on', on);
   },
   /** Applies light/dark theme; "system" follows the OS preference. */
   applyTheme() {
@@ -116,6 +150,10 @@ const App = {
   App.render();
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
   Reminders.start();
+  // External accounts: initial and periodic synchronisation.
+  Sync.init();
+  // Automatic update check a few seconds after start (can be switched off).
+  if (st.autoUpdateCheck !== false) setTimeout(() => App.checkUpdates(false), 5000);
   // Keep the calendar's "now" line current.
   setInterval(() => { if (App.state.view === 'calendar') App.render(); }, 5 * 60000);
 })();

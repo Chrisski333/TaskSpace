@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- **Externe Konten:** Kalender und Aufgabenlisten von Microsoft (Outlook.com, OneDrive, Microsoft 365, Microsoft To Do), Google (Gmail, Google Kalender, Google Tasks), Apple iCloud (Kalender, Erinnerungen), beliebigen CalDAV-Servern (Nextcloud, Fastmail, mailbox.org, Posteo, Synology …) sowie abonnierte Internetkalender (iCal-URL, nur lesen). Änderungen werden in beide Richtungen synchronisiert (beim Start, alle 15 Minuten, per Menü/F5). Zugangsdaten werden über den Schlüsselbund des Betriebssystems verschlüsselt; Microsoft und Google melden sich per OAuth im Browser an.
+- **Update-Prüfung:** TaskSpace prüft beim Start (abschaltbar) und auf Wunsch über Menü bzw. Einstellungen, ob auf GitHub eine neuere Version veröffentlicht ist, und bietet den passenden Download an.
+- **Eigenes Einstellungssymbol** (Zahnrad), das sich klar vom Sonnensymbol für „Mein Tag" unterscheidet; neue Symbole für Konten, Synchronisation, Updates und schreibgeschützte Kalender
+- iCalendar: UID, DTSTAMP, Prioritäten und Zeilenumbruch nach RFC 5545
+
 ## 1.0.2
 
 - **Mehrere Kalender:** beliebig viele Kalender mit eigenem Namen und eigener Farbe, per Klick in der Seitenleiste ein-/ausblendbar; Termine erhalten im Dialog einen Kalender; iCalendar-Import in einen bestehenden oder neuen Kalender (Name aus `X-WR-CALNAME`), Export aller oder eines einzelnen Kalenders. Vorhandene Daten werden automatisch in „Mein Kalender“ übernommen.

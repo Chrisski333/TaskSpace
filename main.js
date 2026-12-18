@@ -6,6 +6,9 @@
  *  - persist all application data as a single JSON file in the user's
  *    data directory (see `dataFile()`),
  *  - provide native file dialogs for import / export,
+ *  - check GitHub for a newer release (lib/updates.js),
+ *  - manage external accounts – Microsoft, Google, iCloud, CalDAV, iCalendar
+ *    subscriptions – and perform their authenticated requests (lib/accounts.js),
  *  - build the native application menu and the text-field context menu in
  *    the language chosen inside the app (not the operating system language).
  *
@@ -13,12 +16,14 @@
  * nodeIntegration is off). It talks to this process only through the small
  * IPC API that preload.js exposes as `window.api`.
  */
-const { app, BrowserWindow, ipcMain, dialog, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, nativeImage, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 // The same translation table the user interface uses (src/i18n.js exports
 // it for Node.js), so menu labels always match the in-app language.
 const { I18N } = require('./src/i18n.js');
+const updates = require('./lib/updates.js');
+const accounts = require('./lib/accounts.js');
 
 /** Language of the menus; updated by the renderer via 'app:setLanguage'. */
 let menuLang = 'en';
@@ -84,6 +89,7 @@ function buildMenu() {
       label: app.name,
       submenu: [
         { label: tr('about'), click: send('about') },
+        { label: tr('checkUpdates'), click: send('update:check') },
         { type: 'separator' },
         { label: tr('settings'), accelerator: 'Cmd+,', click: send('view:settings') },
         { type: 'separator' },
@@ -102,6 +108,8 @@ function buildMenu() {
         { label: tr('newTask'), accelerator: 'CmdOrCtrl+N', click: send('new:task') },
         { label: tr('newEvent'), accelerator: 'CmdOrCtrl+Shift+N', click: send('new:event') },
         { label: tr('newCalendar'), click: send('new:calendar') },
+        { label: tr('addAccount'), click: send('account:add') },
+        { label: tr('syncNow'), accelerator: 'F5', click: send('sync:now') },
         { type: 'separator' },
         { label: tr('importIcs'), click: send('import:ics') },
         { label: tr('exportIcs'), click: send('export:ics') },
@@ -161,7 +169,11 @@ function buildMenu() {
       label: tr('menuHelp'),
       // "help" role: macOS adds its menu search field to this menu.
       role: 'help',
-      submenu: [{ label: tr('about'), click: send('about') }]
+      submenu: [
+        { label: tr('checkUpdates'), click: send('update:check') },
+        { type: 'separator' },
+        { label: tr('about'), click: send('about') }
+      ]
     }
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -233,6 +245,27 @@ ipcMain.handle('file:import', async (_e, { filters }) => {
 
 /** Application version from package.json. */
 ipcMain.handle('app:version', () => app.getVersion());
+
+/** Asks GitHub whether a newer TaskSpace release exists (see lib/updates.js). */
+ipcMain.handle('update:check', () => updates.checkForUpdates());
+
+/**
+ * Opens a download or release page in the default browser. Only GitHub URLs
+ * are accepted, so the renderer cannot open arbitrary programs or links.
+ */
+ipcMain.handle('update:open', (_e, url) => {
+  if (/^https:\/\/(github\.com|objects\.githubusercontent\.com)\//.test(url)) shell.openExternal(url);
+  return true;
+});
+
+/* External accounts (see lib/accounts.js). Errors are passed to the renderer
+ * as rejected promises with the original message. */
+ipcMain.handle('accounts:list', () => accounts.list());
+ipcMain.handle('accounts:addBasic', (_e, opts) => accounts.addBasic(opts));
+ipcMain.handle('accounts:addOAuth', (_e, opts) => accounts.addOAuth(opts));
+ipcMain.handle('accounts:remove', (_e, id) => accounts.remove(id));
+ipcMain.handle('accounts:request', (_e, opts) => accounts.request(opts));
+ipcMain.handle('accounts:oauthReady', (_e, overrides) => accounts.oauthReady(overrides));
 
 /** Operating system locale (e.g. "de-DE"), used to pick the initial language. */
 ipcMain.handle('app:locale', () => app.getLocale());

@@ -27,6 +27,42 @@ const SettingsView = {
     row.appendChild(sel(t('workHours') + ' – ' + t('end'), st.workEnd, hrs, v => { st.workEnd = +v; App.refresh(); }));
     g.appendChild(row);
 
+    // ---- External accounts (src/sync.js, lib/accounts.js) ----
+    const acc = sec(t('accounts'));
+    acc.appendChild(h(`<p style="margin-top:0;color:var(--text-muted)">${esc(t('accountsHint'))}</p>`));
+    Sync.accounts.forEach(a => {
+      const stt = Sync.status[a.id] || {};
+      const n = [...Store.data.calendars, ...Store.data.lists].filter(c => c.accountId === a.id).length;
+      const row = h(`<div class="account-row"><span class="prov prov-${a.provider}">${icon(a.provider === 'ics' ? 'calendar' : 'cloud', 20)}</span>
+        <div class="grow"><b>${esc(a.name)}</b><div class="meta"><span>${esc(t('prov' + a.provider[0].toUpperCase() + a.provider.slice(1)).split(' – ')[0])}</span><span>${n} ${esc(t('calendars'))}/${esc(t('lists'))}</span>
+        <span>${esc(t('lastSync'))}: ${stt.last ? esc(D.fmt(new Date(stt.last)) + ' ' + D.fmtTime(new Date(stt.last))) : esc(t('never'))}</span>
+        ${a.plain ? `<span class="late">${esc(t('plainSecretWarning'))}</span>` : ''}</div>
+        ${stt.error ? `<div class="meta"><span class="late">${esc(stt.error)}</span></div>` : ''}</div></div>`);
+      row.appendChild(btn(icon('sync'), () => Sync.syncAll(), 'icon')).title = t('syncNow');
+      row.appendChild(btn(icon('trash'), async () => { if (confirm(t('confirmRemoveAccount'))) await Sync.removeAccount(a); }, 'icon danger')).title = t('removeAccount');
+      acc.appendChild(row);
+    });
+    acc.appendChild(btn(icon('plus') + ' ' + esc(t('addAccount')), () => this.addAccount(), 'primary'));
+    if (Sync.accounts.length) acc.appendChild(btn(icon('sync') + ' ' + esc(t('syncNow')), () => Sync.syncAll()));
+    // Own OAuth app registrations (needed if the build ships without client IDs).
+    const oa = st.oauth || (st.oauth = {});
+    const det = h(`<details style="margin-top:10px"><summary style="cursor:pointer;color:var(--text-muted)">${esc(t('oauthApps'))}</summary><div style="padding-top:10px"></div></details>`);
+    [['microsoftClientId', 'Microsoft – ' + t('clientId')], ['googleClientId', 'Google – ' + t('clientId')], ['googleClientSecret', 'Google – ' + t('clientSecret')]].forEach(([k, label]) => {
+      const l = h(`<label class="field">${esc(label)}<input type="text" spellcheck="false"></label>`);
+      const inp = $('input', l); inp.value = oa[k] || ''; inp.onchange = () => { oa[k] = inp.value.trim(); Store.save(); };
+      $('div', det).appendChild(l);
+    });
+    acc.appendChild(det);
+
+    // ---- Updates (lib/updates.js) ----
+    const up = sec(t('updates'));
+    up.appendChild(h(`<p style="margin-top:0">${esc(t('currentVersion'))}: <b>${esc(App.version)}</b></p>`));
+    const auto = h(`<label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" ${st.autoUpdateCheck !== false ? 'checked' : ''}>${esc(t('autoCheckUpdates'))}</label>`);
+    $('input', auto).onchange = (e) => { st.autoUpdateCheck = e.target.checked; Store.save(); };
+    up.appendChild(auto);
+    up.appendChild(btn(icon('update') + ' ' + esc(t('checkUpdates')), () => App.checkUpdates(true)));
+    up.appendChild(h('<div id="update-result" class="meta" style="margin-top:6px"></div>'));
+
     const d = sec(t('data'));
     d.appendChild(btn(icon('download') + ' ' + esc(t('exportData')), () => this.exportJson()));
     d.appendChild(btn(icon('upload') + ' ' + esc(t('importData')), () => this.importJson()));
@@ -48,6 +84,50 @@ const SettingsView = {
     Object.keys(ICONS).forEach(n => set.appendChild(h(`<span title="${n}">${icon(n, 22)}</span>`)));
     a.appendChild(set);
     view.appendChild(w);
+  },
+
+  /**
+   * "Add account" assistant: first choose the provider, then enter the
+   * details it needs. Microsoft and Google sign in through the browser
+   * (OAuth); iCloud and CalDAV need user name and password; a subscription
+   * only needs the iCal address.
+   */
+  async addAccount() {
+    const provs = ['microsoft', 'google', 'icloud', 'caldav', 'ics'];
+    const p = await modal({ title: t('addAccount'), okLabel: t('next'), fields: [
+      { key: 'provider', label: t('provider'), type: 'select', value: 'microsoft', options: provs.map(x => [x, t('prov' + x[0].toUpperCase() + x.slice(1))]) }] });
+    if (!p) return;
+    const prov = p.provider, title = t('prov' + prov[0].toUpperCase() + prov.slice(1)).split(' – ')[0];
+    const hint = (k) => h(`<p class="meta" style="margin:0">${esc(t(k))}</p>`);
+    try {
+      if (prov === 'microsoft' || prov === 'google') {
+        const overrides = Store.data.settings.oauth || {};
+        const ready = await window.api.accounts.oauthReady(overrides);
+        if (!ready[prov]) { await modal({ title, body: hint('oauthMissing'), okLabel: t('close') }); return; }
+        const ok = await modal({ title, body: hint('accountsHint'), okLabel: t('signIn') });
+        if (!ok) return;
+        toast(t('waitingForBrowser'));
+        await Sync.addAccount('oauth', { provider: prov, overrides });
+      } else if (prov === 'icloud') {
+        const r = await modal({ title, body: hint('icloudHint'), okLabel: t('next'), fields: [
+          { key: 'username', label: t('appleId') }, { key: 'password', label: t('appPassword'), type: 'password' }] });
+        if (!r) return;
+        await Sync.addAccount('basic', { provider: 'icloud', name: 'iCloud – ' + r.username, username: r.username.trim(), password: r.password });
+      } else if (prov === 'caldav') {
+        const r = await modal({ title, body: hint('caldavHint'), okLabel: t('next'), fields: [
+          { key: 'server', label: t('serverUrl'), value: 'https://' }, { key: 'username', label: t('username') }, { key: 'password', label: t('password'), type: 'password' }, { key: 'name', label: t('name') }] });
+        if (!r) return;
+        await Sync.addAccount('basic', { provider: 'caldav', server: r.server, username: r.username.trim(), password: r.password, name: r.name.trim() });
+      } else {
+        const r = await modal({ title, body: hint('icsHint'), okLabel: t('next'), fields: [{ key: 'server', label: t('url'), value: 'https://' }, { key: 'name', label: t('name') }] });
+        if (!r) return;
+        await Sync.addAccount('basic', { provider: 'ics', server: r.server, name: r.name.trim() });
+      }
+      toast(t('accountAdded'));
+    } catch (e) {
+      alert(String(e.message || e).replace('NO_CLIENT_ID', t('oauthMissing')));
+    }
+    App.render();
   },
 
   /** Date stamp for suggested export file names. */

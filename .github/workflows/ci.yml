@@ -33,7 +33,7 @@ jobs:
         run: npm ci
 
       - name: Syntax check
-        run: for f in main.js preload.js scripts/*.js src/*.js src/views/*.js; do node --check "$f"; done
+        run: for f in main.js preload.js lib/*.js scripts/*.js src/*.js src/views/*.js; do node --check "$f"; done
 
       - name: Linux build (not published)
         run: npx electron-builder --linux AppImage --publish never

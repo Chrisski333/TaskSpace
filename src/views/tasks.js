@@ -43,7 +43,7 @@ const TasksView = {
     el.appendChild(h(`<h4>${esc(t('lists'))}</h4>`));
     Store.data.lists.forEach(l => {
       const n = tasks.filter(x => x.listId === l.id && !x.done).length;
-      const a = h(`<a class="${this.f === l.id ? 'active' : ''}"><span class="swatch" style="background:${catColor(l.color)}"></span>${esc(l.name)}<span class="count">${n || ''}</span></a>`);
+      const a = h(`<a class="${this.f === l.id ? 'active' : ''}"><span class="swatch" style="background:${catColor(l.color)}"></span>${esc(l.name)}${Sync.mark(l)}<span class="count">${n || ''}</span></a>`);
       a.onclick = () => { App.state.taskFilter = l.id; App.closeDetails(); App.render(); };
       a.ondblclick = () => this.editList(l);
       el.appendChild(a);

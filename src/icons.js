@@ -16,7 +16,8 @@ const ICONS = {
   calendar:   '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><rect class="f" x="7" y="13" width="4" height="4" rx="1"/>',
   planner:    '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18M15 3v18"/><path d="M5.5 7h1.5M11 7h2M17 7h1.5M11 11h2"/>',
   projects:   '<path d="M3 4v16h18"/><rect x="6" y="6" width="8" height="3" rx="1.5"/><rect x="10" y="11" width="9" height="3" rx="1.5"/><path d="M17 16.5l1.5 1.5-1.5 1.5-1.5-1.5z"/>',
-  settings:   '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+  // Cog wheel with 8 teeth – deliberately different from the sun icon (My Day).
+  settings:   '<path d="M19.30 9.25 L22.19 9.93 L22.19 14.07 L19.30 14.75 L19.10 15.22 L20.67 17.75 L17.75 20.67 L15.22 19.10 L14.75 19.30 L14.07 22.19 L9.93 22.19 L9.25 19.30 L8.78 19.10 L6.25 20.67 L3.33 17.75 L4.90 15.22 L4.70 14.75 L1.81 14.07 L1.81 9.93 L4.70 9.25 L4.90 8.78 L3.33 6.25 L6.25 3.33 L8.78 4.90 L9.25 4.70 L9.93 1.81 L14.07 1.81 L14.75 4.70 L15.22 4.90 L17.75 3.33 L20.67 6.25 L19.10 8.78Z"/><circle cx="12" cy="12" r="3.2"/>',
   // ---- Task lists ----------------------------------------------------------
   sun:        '<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>',
   star:       '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
@@ -59,6 +60,12 @@ const ICONS = {
   calendars:  '<rect x="6" y="3" width="15" height="13" rx="3"/><path d="M3 8v10a3 3 0 0 0 3 3h11"/><path d="M6 7.5h15"/>',
   eye:        '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff:     '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/>',
+  // ---- Accounts, sync and updates (1.1.0) ---------------------------------
+  cloud:      '<path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.1 9.2 4.5 4.5 0 0 0 7 18z"/>',
+  lock:       '<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  sync:       '<path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.5 3v4.5H14M5.5 21v-4.5H10"/>',
+  update:     '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v8M8.5 12.5l3.5 3.5 3.5-3.5"/>',
+  account:    '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.6 18.2a6 6 0 0 1 10.8 0"/>',
   info:       '<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle class="f" cx="12" cy="7.5" r="1.2"/>'
 };
 

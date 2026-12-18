@@ -8,6 +8,8 @@
  */
 const I18N = {
   de: {
+    // Additions in 1.0.2: task sorting, multiple calendars, application menu
+    manual: 'Manuell', calendars: 'Kalender', newCalendar: 'Neuer Kalender', allCalendars: 'Alle Kalender', color: 'Farbe', targetCalendar: 'Zielkalender', newCalendarFromFile: 'Neuer Kalender aus Datei', defaultCalendar: 'Mein Kalender', showHide: 'Ein-/Ausblenden', calendarRequired: 'Mindestens ein Kalender muss bestehen bleiben.', menuFile: 'Datei', menuEdit: 'Bearbeiten', menuView: 'Ansicht', menuWindow: 'Fenster', menuHelp: 'Hilfe', newTask: 'Neue Aufgabe', undo: 'Rückgängig', redo: 'Wiederholen', cut: 'Ausschneiden', copy: 'Kopieren', paste: 'Einfügen', selectAll: 'Alles auswählen', reload: 'Neu laden', toggleDevTools: 'Entwicklerwerkzeuge', resetZoom: 'Originalgröße', zoomIn: 'Vergrößern', zoomOut: 'Verkleinern', toggleFullscreen: 'Vollbild', minimize: 'Minimieren', closeWindow: 'Fenster schließen', quit: 'TaskSpace beenden', hide: 'TaskSpace ausblenden', hideOthers: 'Andere ausblenden', unhide: 'Alle einblenden', services: 'Dienste', front: 'Alle nach vorne bringen', windowZoom: 'Zoomen',
     _name: 'Deutsch',
     myDay: 'Mein Tag', tasks: 'Aufgaben', calendar: 'Kalender', planner: 'Planer', projects: 'Projekte', settings: 'Einstellungen',
     important: 'Wichtig', planned: 'Geplant', allTasks: 'Alle Aufgaben', completed: 'Erledigt', lists: 'Listen', newList: 'Neue Liste',
@@ -29,6 +31,8 @@ const I18N = {
     catNone: 'Keine', catBlue: 'Blau', catGreen: 'Grün', catRed: 'Rot', catPurple: 'Lila', catOrange: 'Orange', catYellow: 'Gelb', overview: 'Übersicht', total: 'Gesamt', untitled: 'Ohne Titel', defaultList: 'Aufgaben', defaultBucket: 'Zu erledigen', convertToTask: 'Als Aufgabe übernehmen'
   },
   en: {
+    // Additions in 1.0.2: task sorting, multiple calendars, application menu
+    manual: 'Manual', calendars: 'Calendars', newCalendar: 'New calendar', allCalendars: 'All calendars', color: 'Colour', targetCalendar: 'Target calendar', newCalendarFromFile: 'New calendar from file', defaultCalendar: 'My calendar', showHide: 'Show / hide', calendarRequired: 'At least one calendar must remain.', menuFile: 'File', menuEdit: 'Edit', menuView: 'View', menuWindow: 'Window', menuHelp: 'Help', newTask: 'New task', undo: 'Undo', redo: 'Redo', cut: 'Cut', copy: 'Copy', paste: 'Paste', selectAll: 'Select all', reload: 'Reload', toggleDevTools: 'Developer tools', resetZoom: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', toggleFullscreen: 'Full screen', minimize: 'Minimise', closeWindow: 'Close window', quit: 'Quit TaskSpace', hide: 'Hide TaskSpace', hideOthers: 'Hide others', unhide: 'Show all', services: 'Services', front: 'Bring all to front', windowZoom: 'Zoom',
     _name: 'English',
     myDay: 'My Day', tasks: 'Tasks', calendar: 'Calendar', planner: 'Planner', projects: 'Projects', settings: 'Settings',
     important: 'Important', planned: 'Planned', allTasks: 'All tasks', completed: 'Completed', lists: 'Lists', newList: 'New list',
@@ -50,6 +54,8 @@ const I18N = {
     catNone: 'None', catBlue: 'Blue', catGreen: 'Green', catRed: 'Red', catPurple: 'Purple', catOrange: 'Orange', catYellow: 'Yellow', overview: 'Overview', total: 'Total', untitled: 'Untitled', defaultList: 'Tasks', defaultBucket: 'To do', convertToTask: 'Copy to tasks'
   },
   fr: {
+    // Additions in 1.0.2: task sorting, multiple calendars, application menu
+    manual: 'Manuel', calendars: 'Calendriers', newCalendar: 'Nouveau calendrier', allCalendars: 'Tous les calendriers', color: 'Couleur', targetCalendar: 'Calendrier cible', newCalendarFromFile: 'Nouveau calendrier depuis le fichier', defaultCalendar: 'Mon calendrier', showHide: 'Afficher / masquer', calendarRequired: 'Au moins un calendrier doit être conservé.', menuFile: 'Fichier', menuEdit: 'Édition', menuView: 'Affichage', menuWindow: 'Fenêtre', menuHelp: 'Aide', newTask: 'Nouvelle tâche', undo: 'Annuler', redo: 'Rétablir', cut: 'Couper', copy: 'Copier', paste: 'Coller', selectAll: 'Tout sélectionner', reload: 'Recharger', toggleDevTools: 'Outils de développement', resetZoom: 'Taille réelle', zoomIn: 'Zoom avant', zoomOut: 'Zoom arrière', toggleFullscreen: 'Plein écran', minimize: 'Réduire', closeWindow: 'Fermer la fenêtre', quit: 'Quitter TaskSpace', hide: 'Masquer TaskSpace', hideOthers: 'Masquer les autres', unhide: 'Tout afficher', services: 'Services', front: 'Tout ramener au premier plan', windowZoom: 'Zoom',
     _name: 'Français',
     myDay: 'Ma journée', tasks: 'Tâches', calendar: 'Calendrier', planner: 'Planificateur', projects: 'Projets', settings: 'Paramètres',
     important: 'Important', planned: 'Planifié', allTasks: 'Toutes les tâches', completed: 'Terminé', lists: 'Listes', newList: 'Nouvelle liste',
@@ -71,6 +77,8 @@ const I18N = {
     catNone: 'Aucune', catBlue: 'Bleu', catGreen: 'Vert', catRed: 'Rouge', catPurple: 'Violet', catOrange: 'Orange', catYellow: 'Jaune', overview: 'Vue d\'ensemble', total: 'Total', untitled: 'Sans titre', defaultList: 'Tâches', defaultBucket: 'À faire', convertToTask: 'Copier dans les tâches'
   },
   nl: {
+    // Additions in 1.0.2: task sorting, multiple calendars, application menu
+    manual: 'Handmatig', calendars: 'Agenda\'s', newCalendar: 'Nieuwe agenda', allCalendars: 'Alle agenda\'s', color: 'Kleur', targetCalendar: 'Doelagenda', newCalendarFromFile: 'Nieuwe agenda uit bestand', defaultCalendar: 'Mijn agenda', showHide: 'Tonen / verbergen', calendarRequired: 'Er moet minstens één agenda overblijven.', menuFile: 'Bestand', menuEdit: 'Bewerken', menuView: 'Beeld', menuWindow: 'Venster', menuHelp: 'Help', newTask: 'Nieuwe taak', undo: 'Ongedaan maken', redo: 'Opnieuw', cut: 'Knippen', copy: 'Kopiëren', paste: 'Plakken', selectAll: 'Alles selecteren', reload: 'Opnieuw laden', toggleDevTools: 'Ontwikkelaarstools', resetZoom: 'Werkelijke grootte', zoomIn: 'Inzoomen', zoomOut: 'Uitzoomen', toggleFullscreen: 'Volledig scherm', minimize: 'Minimaliseren', closeWindow: 'Venster sluiten', quit: 'TaskSpace afsluiten', hide: 'TaskSpace verbergen', hideOthers: 'Andere verbergen', unhide: 'Alles tonen', services: 'Diensten', front: 'Alles naar voren', windowZoom: 'Zoomen',
     _name: 'Nederlands',
     myDay: 'Mijn dag', tasks: 'Taken', calendar: 'Agenda', planner: 'Planner', projects: 'Projecten', settings: 'Instellingen',
     important: 'Belangrijk', planned: 'Gepland', allTasks: 'Alle taken', completed: 'Voltooid', lists: 'Lijsten', newList: 'Nieuwe lijst',
@@ -102,3 +110,8 @@ let LANG = 'de';
  * translation is visible but never breaks the user interface.
  */
 function t(key) { return (I18N[LANG] && I18N[LANG][key]) || I18N.en[key] || key; }
+
+// Make the translations available to the Electron main process as well (it
+// builds the native application menu). In the renderer `module` does not
+// exist, so this line is skipped there.
+if (typeof module !== 'undefined') module.exports = { I18N, LOCALES };

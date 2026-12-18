@@ -8,13 +8,13 @@
  */
 const PlannerView = {
   searchable: true, keepScroll: true,
-/** The selected plan (first plan if none is selected). */
+  /** The selected plan (first plan if none is selected). */
   get plan() { const p = Store.data.plans; return p.find(x => x.id === App.state.planId) || p[0]; },
   get mode() { return App.state.planMode || 'board'; },
   title() { return this.plan ? this.plan.name : t('planner'); },
-/** Progress value → translation key. */
+  /** Progress value → translation key. */
   progLabel: { 0: 'notStarted', 50: 'inProgress', 100: 'completed' },
-/** Sidebar: all plans with their number of open cards; double-click to edit. */
+  /** Sidebar: all plans with their number of open cards; double-click to edit. */
   sub(el) {
     el.appendChild(h(`<h4>${esc(t('plans'))}</h4>`));
     Store.data.plans.forEach(p => {
@@ -29,11 +29,11 @@ const PlannerView = {
       };
       el.appendChild(a);
     });
-    const add = h(`<a class="add">＋ ${esc(t('newPlan'))}</a>`);
+    const add = h(`<a class="add">${icon('plus')} ${esc(t('newPlan'))}</a>`);
     add.onclick = async () => { const n = await prompt2(t('newPlan')); if (n) { const p = { id: uid(), name: n, buckets: [{ id: uid(), name: t('defaultBucket') }] }; Store.data.plans.push(p); App.state.planId = p.id; App.refresh(); } };
     el.appendChild(add);
   },
-/** Toolbar: board/charts switch, grouping and "new bucket". */
+  /** Toolbar: board/charts switch, grouping and "new bucket". */
   toolbar(el) {
     if (!this.plan) return;
     const seg = h('<div class="seg"></div>');
@@ -43,13 +43,13 @@ const PlannerView = {
       const g = h(`<select style="width:auto"><option value="bucket">${esc(t('bucket'))}</option><option value="progress">${esc(t('progress'))}</option><option value="priority">${esc(t('priority'))}</option><option value="assignee">${esc(t('assignee'))}</option></select>`);
       g.value = App.state.planGroup || 'bucket'; g.onchange = () => { App.state.planGroup = g.value; App.render(); };
       el.appendChild(g);
-      el.appendChild(btn('＋ ' + esc(t('newBucket')), async () => { const n = await prompt2(t('newBucket')); if (n) { this.plan.buckets.push({ id: uid(), name: n }); App.refresh(); } }));
+      el.appendChild(btn(icon('plus') + ' ' + esc(t('newBucket')), async () => { const n = await prompt2(t('newBucket')); if (n) { this.plan.buckets.push({ id: uid(), name: n }); App.refresh(); } }));
     }
   },
-/** Cards of the current plan, filtered by the search text. */
+  /** Cards of the current plan, filtered by the search text. */
   cards() { const q = App.state.query; return Store.data.cards.filter(c => c.planId === this.plan.id && (!q || (c.title + ' ' + (c.notes || '') + ' ' + (c.assignee || '')).toLowerCase().includes(q))); },
-/** Board columns for the chosen grouping. `set` moves a card into that column
- *  (used for drag & drop and for cards created in the column). */
+  /** Board columns for the chosen grouping. `set` moves a card into that column
+   *  (used for drag & drop and for cards created in the column). */
   groups() {
     const g = App.state.planGroup || 'bucket', cards = this.cards();
     if (g === 'progress') return [0, 50, 100].map(p => ({ key: p, name: t(this.progLabel[p]), cards: cards.filter(c => c.progress === p), set: c => c.progress = p }));
@@ -57,18 +57,18 @@ const PlannerView = {
     if (g === 'assignee') { const names = [...new Set(cards.map(c => c.assignee || ''))].sort(); return names.map(n => ({ key: n, name: n || '—', cards: cards.filter(c => (c.assignee || '') === n), set: c => c.assignee = n })); }
     return this.plan.buckets.map(b => ({ key: b.id, bucket: b, name: b.name, cards: cards.filter(c => c.bucketId === b.id), set: c => c.bucketId = b.id }));
   },
-/** Renders the board: one column per group with quick-add field and cards. */
+  /** Renders the board: one column per group with quick-add field and cards. */
   render(view) {
     if (!this.plan) { view.appendChild(h(`<div class="empty">${esc(t('noPlan'))}</div>`)); return; }
     if (this.mode === 'charts') return this.renderCharts(view);
     const board = h('<div class="board"></div>');
     this.groups().forEach(g => {
-      const col = h(`<div class="bucket"><div class="bucket-h"></div><div class="add-task" style="margin-bottom:8px;padding:4px 8px"><span style="color:var(--brand-500)">＋</span><input type="text" placeholder="${esc(t('addCard'))}"></div><div class="cards"></div></div>`);
+      const col = h(`<div class="bucket"><div class="bucket-h"></div><div class="add-task" style="margin-bottom:8px;padding:4px 8px"><span style="color:var(--brand-500)">${icon('plus', 16)}</span><input type="text" placeholder="${esc(t('addCard'))}"></div><div class="cards"></div></div>`);
       const hd = $('.bucket-h', col);
       if (g.bucket) {
         const inp = h(`<input type="text" value="${esc(g.name)}">`); inp.onchange = () => { g.bucket.name = inp.value || g.bucket.name; App.refresh(); }; hd.appendChild(inp);
         hd.appendChild(h(`<span class="count" style="color:var(--text-muted);font-weight:400">${g.cards.length}</span>`));
-        hd.appendChild(btn('✕', () => { if (confirm(t('confirmDelete'))) { this.plan.buckets = this.plan.buckets.filter(b => b !== g.bucket); Store.data.cards = Store.data.cards.filter(c => c.bucketId !== g.bucket.id); App.refresh(); } }, 'icon'));
+        hd.appendChild(btn(icon('close', 14), () => { if (confirm(t('confirmDelete'))) { this.plan.buckets = this.plan.buckets.filter(b => b !== g.bucket); Store.data.cards = Store.data.cards.filter(c => c.bucketId !== g.bucket.id); App.refresh(); } }, 'icon'));
       } else hd.appendChild(h(`<span>${esc(g.name)} <span style="color:var(--text-muted);font-weight:400">${g.cards.length}</span></span>`));
       $('.add-task input', col).onkeydown = (e) => {
         if (e.key === 'Enter' && e.target.value.trim()) {
@@ -91,19 +91,19 @@ const PlannerView = {
     });
     view.appendChild(board);
   },
-/** Renders a card with labels, status, priority, due date, checklist progress and assignee initials. */
+  /** Renders a card with labels, status, priority, due date, checklist progress and assignee initials. */
   card(c) {
     const today = D.ymd(D.today());
     const cl = c.checklist || [];
     const el = h(`<div class="card ${c.progress === 100 ? 'done' : ''}" draggable="true" data-id="${c.id}">
       ${c.labels?.length ? `<div class="lbls">${c.labels.map(l => `<span style="background:${catColor(l)}"></span>`).join('')}</div>` : ''}
-      <div class="ttl"><button class="check ${c.progress === 100 ? 'done' : ''}" style="width:18px;height:18px">✓</button><span>${esc(c.title)}</span></div>
+      <div class="ttl"><button class="check ${c.progress === 100 ? 'done' : ''}" style="width:18px;height:18px">${icon('check', 12)}</button><span>${esc(c.title)}</span></div>
       <div class="meta" style="margin-top:8px;align-items:center">
-        ${c.progress === 50 ? `<span>◐ ${esc(t('inProgress'))}</span>` : ''}
+        ${c.progress === 50 ? `<span>${icon('progress', 13)} ${esc(t('inProgress'))}</span>` : ''}
         ${c.priority && c.priority !== 'normal' ? `<span class="prio-${c.priority}">${esc(t(c.priority))}</span>` : ''}
-        ${c.due ? `<span class="${c.due < today && c.progress < 100 ? 'late' : ''}">📆 ${esc(D.fmt(D.parse(c.due), { day: 'numeric', month: 'short' }))}</span>` : ''}
-        ${cl.length ? `<span>☑ ${cl.filter(i => i.done).length}/${cl.length}</span>` : ''}
-        ${c.notes ? '<span>🗒</span>' : ''}
+        ${c.due ? `<span class="${c.due < today && c.progress < 100 ? 'late' : ''}">${icon('due', 13)} ${esc(D.fmt(D.parse(c.due), { day: 'numeric', month: 'short' }))}</span>` : ''}
+        ${cl.length ? `<span>${icon('steps', 13)} ${cl.filter(i => i.done).length}/${cl.length}</span>` : ''}
+        ${c.notes ? `<span>${icon('note', 13)}</span>` : ''}
         ${c.assignee ? `<span class="avatar" style="margin-left:auto" title="${esc(c.assignee)}">${esc(c.assignee.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())}</span>` : ''}
       </div></div>`);
     $('.check', el).onclick = (e) => { e.stopPropagation(); c.progress = c.progress === 100 ? 0 : 100; App.refresh(); };
@@ -111,7 +111,7 @@ const PlannerView = {
     el.onclick = () => this.edit(c);
     return el;
   },
-/** Card dialog. Labels and checklist are edited on copies and only applied on "Save". */
+  /** Card dialog. Labels and checklist are edited on copies and only applied on "Save". */
   async edit(c) {
     const body = h(`<div><div class="field" style="font-size:12px;color:var(--text-muted)">${esc(t('labels'))}</div><div class="lblsel" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px"></div><div class="field" style="font-size:12px;color:var(--text-muted)">${esc(t('checklist'))}</div><div class="steps"></div></div>`);
     const labels = new Set(c.labels || []);
@@ -124,12 +124,12 @@ const PlannerView = {
     const drawCl = () => {
       const s = $('.steps', body); s.innerHTML = '';
       checklist.forEach(i => {
-        const r = h(`<div class="step ${i.done ? 'done' : ''}"><input type="checkbox" ${i.done ? 'checked' : ''}><input type="text" value="${esc(i.title)}"><button class="btn icon">✕</button></div>`);
+        const r = h(`<div class="step ${i.done ? 'done' : ''}"><input type="checkbox" ${i.done ? 'checked' : ''}><input type="text" value="${esc(i.title)}"><button class="btn icon">${icon('close', 14)}</button></div>`);
         const [cb, tx] = $$('input', r); cb.onchange = () => { i.done = cb.checked; drawCl(); }; tx.oninput = () => i.title = tx.value;
         $('button', r).onclick = () => { checklist.splice(checklist.indexOf(i), 1); drawCl(); };
         s.appendChild(r);
       });
-      const n = h(`<div class="step"><span style="color:var(--brand-500)">＋</span><input type="text" placeholder="${esc(t('addItem'))}"></div>`);
+      const n = h(`<div class="step"><span style="color:var(--brand-500)">${icon('plus', 16)}</span><input type="text" placeholder="${esc(t('addItem'))}"></div>`);
       $('input', n).onkeydown = (e) => { if (e.key === 'Enter' && e.target.value.trim()) { e.stopPropagation(); e.preventDefault(); checklist.push({ id: uid(), title: e.target.value.trim(), done: false }); drawCl(); $('.steps input[placeholder]', body).focus(); } };
       s.appendChild(n);
     };
@@ -148,7 +148,7 @@ const PlannerView = {
     else return;
     App.refresh();
   },
-/** Charts view: progress donut plus bar charts per bucket, priority and assignee. */
+  /** Charts view: progress donut plus bar charts per bucket, priority and assignee. */
   renderCharts(view) {
     const cards = this.cards(), today = D.ymd(D.today()), total = cards.length || 1;
     const wrap = h('<div class="charts"></div>');

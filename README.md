@@ -8,12 +8,20 @@ Verfügbar auf **Deutsch, Englisch, Französisch und Niederländisch** (Einstell
 | Bereich | Vorbild | Funktionen |
 |---|---|---|
 | **Aufgaben** | Microsoft To Do, Outlook-/Thunderbird-Aufgaben | „Mein Tag", Wichtig, Geplant (gruppiert nach überfällig/heute/morgen/später), Alle, Erledigt, eigene Listen mit Farben, Schritte (Unteraufgaben), Fälligkeit, Erinnerung, Wiederholung, Priorität, Kategorie, Notizen, Sortierung, Drag & Drop |
-| **Kalender** | Outlook, Thunderbird | Tag-, Arbeitswochen-, Wochen-, Monats- und Listenansicht, Mini-Monatskalender, Kalenderwochen, ganztägige und wiederkehrende Termine, Kategorien, Erinnerungen (Systembenachrichtigung), Termine per Drag & Drop verschieben, fällige Aufgaben im Kalender, Arbeitszeit-Hervorhebung |
+| **Kalender** | Outlook, Thunderbird | Mehrere Kalender mit eigenen Farben (ein-/ausblendbar), Tag-, Arbeitswochen-, Wochen-, Monats- und Listenansicht, Mini-Monatskalender, Kalenderwochen, ganztägige und wiederkehrende Termine, Kategorien, Erinnerungen (Systembenachrichtigung), Termine per Drag & Drop verschieben, fällige Aufgaben im Kalender, Arbeitszeit-Hervorhebung |
 | **Planer** | Microsoft Planner | Mehrere Pläne, Buckets, Karten mit Status, Priorität, Zuweisung, Bezeichnungen, Checkliste, Start/Fälligkeit; Gruppierung nach Bucket/Status/Priorität/Person; Diagramm-Ansicht |
 | **Projekte** | Microsoft Project | Vorgangstabelle mit Gliederung (Sammelvorgänge), Dauer in Arbeitstagen, Vorgänger (Ende-Anfang), automatische Terminberechnung, Meilensteine, Ressourcen, % abgeschlossen, Gantt-Diagramm mit Verknüpfungslinien, kritischer Pfad, Zoom |
 | **Daten** | – | Lokale Speicherung (JSON im Benutzerverzeichnis), Export/Import als JSON, iCalendar-Export/-Import (.ics, kompatibel mit Outlook & Thunderbird), helles/dunkles Design |
 
-Tastenkürzel: `Strg/⌘ + 1…5` wechselt die Bereiche, `Strg/⌘ + F` sucht.
+Tastenkürzel: `Strg/⌘ + 1…5` wechselt die Bereiche, `Strg/⌘ + F` sucht, `Strg/⌘ + N` neue Aufgabe, `Strg/⌘ + Umschalt + N` neuer Termin.
+
+Das Anwendungsmenü und das Kontextmenü in Textfeldern erscheinen immer in der in TaskSpace eingestellten Sprache.
+
+## Symbole
+
+Die Oberfläche verwendet ein eigenes SVG-Symbolset (`src/icons.js`, 24×24-Raster, 2 px runde Linien wie im Logo), das die jeweilige Textfarbe übernimmt und damit im hellen und dunklen Design funktioniert. Eine Übersicht zeigt *Einstellungen → Über TaskSpace*.
+
+Die App-Icons liegen in `assets/`: `icons/` (PNG 16–1024 px, Linux), `icon.ico` (Windows), `icon.icns` (macOS), alle erzeugt aus `icon.svg` mit `npm run icons`.
 
 ## Farbschema
 
@@ -66,7 +74,8 @@ main.js            Electron-Hauptprozess (Fenster, Speicherung, Datei-Dialoge)
 preload.js         Sichere IPC-Brücke
 src/index.html     Oberfläche
 src/styles.css     Farbschema & Layout
-src/i18n.js        Übersetzungen (de, en, fr, nl)
+src/i18n.js        Übersetzungen (de, en, fr, nl), auch für die Menüs
+src/icons.js       Eigenes SVG-Symbolset
 src/core.js        Datenspeicher, Datum, Dialoge, iCalendar, Erinnerungen
 src/views/         Aufgaben, Kalender, Planer, Projekte, Einstellungen
 assets/            Logo (SVG) und App-Icons
@@ -78,11 +87,11 @@ assets/            Logo (SVG) und App-Icons
 2. Tag setzen und pushen:
 
 ```bash
-git tag v1.0.1
+git tag v1.0.2
 ```
 
 ```bash
-git push origin v1.0.1
+git push origin v1.0.2
 ```
 
 Der Workflow `.github/workflows/release.yml` baut dann auf GitHub (zuerst alle drei Plattformen; erst wenn alle erfolgreich sind, wird das Release mit Upload-Wiederholungen veröffentlicht) für Linux (AppImage, .deb), macOS (.dmg, .zip; Intel und Apple Silicon) und Windows (Installer `-setup.exe`, portable `-portable.exe`) und hängt alle Dateien an das Release an. Er lässt sich auch manuell unter *Actions → Release → Run workflow* starten (dann nur als Build-Artefakte, ohne Release).

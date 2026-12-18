@@ -5,7 +5,9 @@
  *  - create the application window and (on macOS) the native menu,
  *  - persist all application data as a single JSON file in the user's
  *    data directory (see `dataFile()`),
- *  - provide native file dialogs for import / export.
+ *  - provide native file dialogs for import / export,
+ *  - build the native application menu and the text-field context menu in
+ *    the language chosen inside the app (not the operating system language).
  *
  * The renderer never gets direct Node.js access (contextIsolation is on and
  * nodeIntegration is off). It talks to this process only through the small
@@ -14,6 +16,15 @@
 const { app, BrowserWindow, ipcMain, dialog, Menu, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
+// The same translation table the user interface uses (src/i18n.js exports
+// it for Node.js), so menu labels always match the in-app language.
+const { I18N } = require('./src/i18n.js');
+
+/** Language of the menus; updated by the renderer via 'app:setLanguage'. */
+let menuLang = 'en';
+
+/** Translates a key for the menus, with English and the key as fallbacks. */
+const tr = (key) => (I18N[menuLang] && I18N[menuLang][key]) || I18N.en[key] || key;
 
 /**
  * Absolute path of the data file, e.g.
@@ -44,14 +55,141 @@ function createWindow() {
     }
   });
 
-  // macOS apps are expected to have an application menu (Quit, Copy/Paste…).
-  // On Linux and Windows the app has its own navigation, so the menu bar is
-  // removed to keep the window clean.
-  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([
-    { role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }
-  ]) : null);
+  buildMenu();
+  installContextMenu(win);
 
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
+}
+
+/** Sends a menu command to the renderer, which performs it (see app.js). */
+const send = (action) => () => { if (win) win.webContents.send('menu:action', action); };
+
+/**
+ * Builds the application menu with labels in the current app language.
+ *
+ * Electron's predefined "roles" (copy, paste, quit …) normally take their
+ * labels from the operating system language. Every item therefore gets an
+ * explicit `label`, which overrides the role's default text while keeping
+ * its native behaviour and keyboard shortcut.
+ *
+ * Linux and Windows show the menu bar inside the window; macOS shows it in
+ * the global menu bar and additionally needs the application menu
+ * ("TaskSpace") with About, Services, Hide and Quit.
+ */
+function buildMenu() {
+  const isMac = process.platform === 'darwin';
+  const template = [
+    // macOS only: the application menu, titled with the app name.
+    ...(isMac ? [{
+      label: app.name,
+      submenu: [
+        { label: tr('about'), click: send('about') },
+        { type: 'separator' },
+        { label: tr('settings'), accelerator: 'Cmd+,', click: send('view:settings') },
+        { type: 'separator' },
+        { label: tr('services'), role: 'services' },
+        { type: 'separator' },
+        { label: tr('hide'), role: 'hide' },
+        { label: tr('hideOthers'), role: 'hideOthers' },
+        { label: tr('unhide'), role: 'unhide' },
+        { type: 'separator' },
+        { label: tr('quit'), role: 'quit' }
+      ]
+    }] : []),
+    {
+      label: tr('menuFile'),
+      submenu: [
+        { label: tr('newTask'), accelerator: 'CmdOrCtrl+N', click: send('new:task') },
+        { label: tr('newEvent'), accelerator: 'CmdOrCtrl+Shift+N', click: send('new:event') },
+        { label: tr('newCalendar'), click: send('new:calendar') },
+        { type: 'separator' },
+        { label: tr('importIcs'), click: send('import:ics') },
+        { label: tr('exportIcs'), click: send('export:ics') },
+        { type: 'separator' },
+        { label: tr('importData'), click: send('import:json') },
+        { label: tr('exportData'), click: send('export:json') },
+        // On macOS Settings and Quit live in the application menu instead.
+        ...(isMac ? [] : [
+          { type: 'separator' },
+          { label: tr('settings'), accelerator: 'Ctrl+,', click: send('view:settings') },
+          { type: 'separator' },
+          { label: tr('quit'), role: 'quit', accelerator: 'Ctrl+Q' }
+        ])
+      ]
+    },
+    {
+      label: tr('menuEdit'),
+      submenu: [
+        { label: tr('undo'), role: 'undo' },
+        { label: tr('redo'), role: 'redo' },
+        { type: 'separator' },
+        { label: tr('cut'), role: 'cut' },
+        { label: tr('copy'), role: 'copy' },
+        { label: tr('paste'), role: 'paste' },
+        { label: tr('selectAll'), role: 'selectAll' }
+      ]
+    },
+    {
+      label: tr('menuView'),
+      submenu: [
+        // Same shortcuts as in the app itself (Ctrl/Cmd+1…5).
+        { label: tr('tasks'), accelerator: 'CmdOrCtrl+1', click: send('view:tasks') },
+        { label: tr('calendar'), accelerator: 'CmdOrCtrl+2', click: send('view:calendar') },
+        { label: tr('planner'), accelerator: 'CmdOrCtrl+3', click: send('view:planner') },
+        { label: tr('projects'), accelerator: 'CmdOrCtrl+4', click: send('view:projects') },
+        { label: tr('settings'), accelerator: 'CmdOrCtrl+5', click: send('view:settings') },
+        { type: 'separator' },
+        { label: tr('resetZoom'), role: 'resetZoom' },
+        { label: tr('zoomIn'), role: 'zoomIn' },
+        { label: tr('zoomOut'), role: 'zoomOut' },
+        { type: 'separator' },
+        { label: tr('toggleFullscreen'), role: 'togglefullscreen' },
+        { type: 'separator' },
+        { label: tr('reload'), role: 'reload' },
+        { label: tr('toggleDevTools'), role: 'toggleDevTools' }
+      ]
+    },
+    {
+      label: tr('menuWindow'),
+      submenu: [
+        { label: tr('minimize'), role: 'minimize' },
+        ...(isMac ? [{ label: tr('windowZoom'), role: 'zoom' }, { type: 'separator' }, { label: tr('front'), role: 'front' }]
+                  : [{ label: tr('closeWindow'), role: 'close' }])
+      ]
+    },
+    {
+      label: tr('menuHelp'),
+      // "help" role: macOS adds its menu search field to this menu.
+      role: 'help',
+      submenu: [{ label: tr('about'), click: send('about') }]
+    }
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+/**
+ * Right-click menu for text fields and selected text (Cut / Copy / Paste /
+ * Select all), translated like the application menu. Electron shows no
+ * context menu at all by default.
+ */
+function installContextMenu(w) {
+  w.webContents.on('context-menu', (_e, params) => {
+    const items = [];
+    if (params.isEditable) {
+      items.push(
+        { label: tr('undo'), role: 'undo', enabled: params.editFlags.canUndo },
+        { label: tr('redo'), role: 'redo', enabled: params.editFlags.canRedo },
+        { type: 'separator' },
+        { label: tr('cut'), role: 'cut', enabled: params.editFlags.canCut },
+        { label: tr('copy'), role: 'copy', enabled: params.editFlags.canCopy },
+        { label: tr('paste'), role: 'paste', enabled: params.editFlags.canPaste },
+        { type: 'separator' },
+        { label: tr('selectAll'), role: 'selectAll' });
+    } else if (params.selectionText) {
+      items.push({ label: tr('copy'), role: 'copy' });
+    }
+    if (items.length) Menu.buildFromTemplate(items).popup({ window: w });
+  });
 }
 
 /* ---------------------------------------------------------------------------
@@ -93,14 +231,30 @@ ipcMain.handle('file:import', async (_e, { filters }) => {
   return fs.readFileSync(r.filePaths[0], 'utf8');
 });
 
+/** Application version from package.json. */
+ipcMain.handle('app:version', () => app.getVersion());
+
 /** Operating system locale (e.g. "de-DE"), used to pick the initial language. */
 ipcMain.handle('app:locale', () => app.getLocale());
+
+/**
+ * Called by the renderer at start-up and whenever the user changes the
+ * language: rebuilds the menus so they appear in the same language.
+ */
+ipcMain.handle('app:setLanguage', (_e, lang) => {
+  if (I18N[lang] && lang !== menuLang) { menuLang = lang; buildMenu(); }
+  return true;
+});
 
 /* ---------------------------------------------------------------------------
  * Application life cycle
  * ------------------------------------------------------------------------- */
 
 app.whenReady().then(() => {
+  // Until the renderer reports the saved language, use the OS language if
+  // TaskSpace supports it (avoids an English menu flashing on first start).
+  const os = app.getLocale().slice(0, 2).toLowerCase();
+  if (I18N[os]) menuLang = os;
   createWindow();
   // macOS: clicking the dock icon re-opens a window if none is open.
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

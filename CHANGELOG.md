@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2
+
+- **Mehrere Kalender:** beliebig viele Kalender mit eigenem Namen und eigener Farbe, per Klick in der Seitenleiste ein-/ausblendbar; Termine erhalten im Dialog einen Kalender; iCalendar-Import in einen bestehenden oder neuen Kalender (Name aus `X-WR-CALNAME`), Export aller oder eines einzelnen Kalenders. Vorhandene Daten werden automatisch in „Mein Kalender“ übernommen.
+- **Eigenes Symbolset:** alle Emoji-/Unicode-Zeichen der Oberfläche durch einheitliche SVG-Symbole im Stil des Logos ersetzt (`src/icons.js`); App-Icons in allen Größen (16–1024 px), Windows-`.ico` und macOS-`.icns`
+- **Übersetzte Menüs:** Anwendungsmenü (Datei, Bearbeiten, Ansicht, Fenster, Hilfe; unter macOS zusätzlich das App-Menü) und Kontextmenü in Textfeldern erscheinen in der in TaskSpace gewählten Sprache und wechseln sofort mit; Menübefehle für neue Aufgabe/Termin/Kalender, Import/Export und Ansichten
+- Versionsanzeige unter „Über TaskSpace“ aus `package.json`
+
 ## 1.0.1
 
 - Release-Workflow: Build und Upload getrennt; Upload per GitHub CLI mit automatischen Wiederholungen (behebt „408 Request Timeout“ beim Windows-Upload)

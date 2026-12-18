@@ -19,5 +19,11 @@ contextBridge.exposeInMainWorld('api', {
   /** Opens a file dialog and returns the file's text; opts = { filters }. */
   importFile: (opts) => ipcRenderer.invoke('file:import', opts),
   /** Returns the operating system locale, e.g. "de-DE". */
-  locale: () => ipcRenderer.invoke('app:locale')
+  locale: () => ipcRenderer.invoke('app:locale'),
+  /** Returns the application version, e.g. "1.0.2". */
+  version: () => ipcRenderer.invoke('app:version'),
+  /** Tells the main process the UI language so the menus are translated. */
+  setLanguage: (lang) => ipcRenderer.invoke('app:setLanguage', lang),
+  /** Registers a callback for commands chosen in the application menu. */
+  onMenu: (callback) => ipcRenderer.on('menu:action', (_e, action) => callback(action))
 });

@@ -23,28 +23,28 @@ const pad = (n) => String(n).padStart(2, '0');
 
 /* ---------- Date utilities ---------- */
 const D = {
-/** Date → "YYYY-MM-DD" (local time). */
+  /** Date → "YYYY-MM-DD" (local time). */
   ymd: (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
-/** Date → "YYYY-MM-DDTHH:MM" (local time). */
+  /** Date → "YYYY-MM-DDTHH:MM" (local time). */
   ymdhm: (d) => `${D.ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`,
-/** Parses both stored formats back into a local Date (null for empty values). */
+  /** Parses both stored formats back into a local Date (null for empty values). */
   parse: (s) => { if (!s) return null; const [a, b] = s.split('T'); const [y, m, d] = a.split('-').map(Number); const [h, mi] = (b || '00:00').split(':').map(Number); return new Date(y, m - 1, d, h || 0, mi || 0); },
   today: () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; },
   addDays: (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; },
   addMonths: (d, n) => { const x = new Date(d); x.setDate(1); x.setMonth(x.getMonth() + n); return x; },
   sameDay: (a, b) => a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(),
-/** Start of the week containing d, honouring the "first day of week" setting. */
+  /** Start of the week containing d, honouring the "first day of week" setting. */
   startOfWeek: (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); const ws = Store.data.settings.weekStart === 'sunday' ? 0 : 1; const diff = (x.getDay() - ws + 7) % 7; return D.addDays(x, -diff); },
-/** Whole calendar days from a to b (rounded, so daylight-saving changes do not matter). */
+  /** Whole calendar days from a to b (rounded, so daylight-saving changes do not matter). */
   diffDays: (a, b) => Math.round((D.parse(D.ymd(b)) - D.parse(D.ymd(a))) / 86400000),
   loc: () => LOCALES[LANG],
   fmt: (d, o) => d ? d.toLocaleDateString(D.loc(), o || { weekday: 'short', day: 'numeric', month: 'short' }) : '',
   fmtLong: (d) => d.toLocaleDateString(D.loc(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
   fmtTime: (d) => d.toLocaleTimeString(D.loc(), { hour: '2-digit', minute: '2-digit' }),
-/** Localised weekday name; i = 0 (Sunday) … 6 (Saturday). */
-  dayName: (i, style = 'short') => new Date(2024, 0, 7 + i).toLocaleDateString(D.loc(), { weekday: style }), // 2024-01-07 = Sonntag
+  /** Localised weekday name; i = 0 (Sunday) … 6 (Saturday). */
+  dayName: (i, style = 'short') => new Date(2024, 0, 7 + i).toLocaleDateString(D.loc(), { weekday: style }), // 2024-01-07 was a Sunday
   isWeekend: (d) => d.getDay() === 0 || d.getDay() === 6,
-/** ISO-8601 week number (weeks start on Monday, week 1 contains 4 January). */
+  /** ISO-8601 week number (weeks start on Monday, week 1 contains 4 January). */
   isoWeek: (d) => { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = x.getUTCDay() || 7; x.setUTCDate(x.getUTCDate() + 4 - n); const y = new Date(Date.UTC(x.getUTCFullYear(), 0, 1)); return Math.ceil(((x - y) / 86400000 + 1) / 7); }
 };
 
@@ -53,37 +53,62 @@ const CATEGORIES = ['none', 'orange', 'blue', 'green', 'red', 'purple', 'yellow'
 const catColor = (c) => !c || c === 'none' ? 'var(--brand-500)' : `var(--cat-${c})`;
 const catLabel = (c) => t('cat' + c[0].toUpperCase() + c.slice(1));
 
+/** The calendar an event belongs to (falls back to the first calendar). */
+const calOf = (ev) => Store.data.calendars.find(c => c.id === ev.calendarId) || Store.data.calendars[0];
+/**
+ * Display colour of an event: its own category colour if one is set,
+ * otherwise the colour of its calendar – as in Outlook and Thunderbird,
+ * where events are coloured by calendar unless categorised.
+ */
+const evColor = (ev) => ev.category && ev.category !== 'none' ? catColor(ev.category) : catColor(calOf(ev)?.color);
+
 /* ---------- Data store ---------- */
 const Store = {
   data: null,
   _timer: null,
-/** Initial data for a first start: one task list and one plan with three buckets.
- *  Names set to null are filled with localised defaults at start-up (see app.js). */
+  /** Initial data for a first start: one task list, one calendar and one plan with three buckets.
+   *  Names set to null are filled with localised defaults at start-up (see app.js). */
   defaults() {
-    const listId = uid(), planId = uid();
+    const listId = uid(), planId = uid(), calId = uid();
     const b1 = uid(), b2 = uid(), b3 = uid();
-    const today = D.today();
     return {
-      version: 1,
+      // Data format version; see migrate().
+      version: 2,
       settings: { lang: null, theme: 'light', weekStart: 'monday', workStart: 8, workEnd: 17, calView: 'week', showCompleted: false, ganttZoom: 24 },
       lists: [{ id: listId, name: null, color: 'orange', isDefault: true }],
       tasks: [],
+      // Several calendars (e.g. private, work, holidays), each with its own
+      // colour and visibility; every event references one via calendarId.
+      calendars: [{ id: calId, name: null, color: 'orange', visible: true, isDefault: true }],
       events: [],
       plans: [{ id: planId, name: 'TaskSpace', buckets: [{ id: b1, name: null }, { id: b2, name: 'Backlog' }, { id: b3, name: 'Review' }] }],
       cards: [],
       projects: []
     };
   },
-/** Loads the data via the main process; falls back to localStorage when the
- *  UI runs in a plain browser (useful for development and UI tests). */
+  /** Loads the data via the main process; falls back to localStorage when the
+   *  UI runs in a plain browser (useful for development and UI tests). */
   async load() {
     let d = null;
     try { d = await window.api.load(); } catch { d = JSON.parse(localStorage.getItem('taskspace') || 'null'); }
     this.data = Object.assign(this.defaults(), d || {});
-// Merge with defaults so settings added in newer versions always exist.
+    // Merge with defaults so settings added in newer versions always exist.
     this.data.settings = Object.assign(this.defaults().settings, this.data.settings || {});
+    this.migrate();
   },
-/** Saves debounced (250 ms): many quick edits result in a single disk write. */
+  /**
+   * Upgrades data saved by older versions. Version 1 (TaskSpace 1.0.0/1.0.1)
+   * had a single calendar: if no calendars exist yet a default calendar is
+   * created, and events without a valid calendarId are assigned to it.
+   */
+  migrate() {
+    const d = this.data;
+    if (!Array.isArray(d.calendars) || !d.calendars.length) d.calendars = [{ id: uid(), name: null, color: 'orange', visible: true, isDefault: true }];
+    const ids = new Set(d.calendars.map(c => c.id));
+    d.events.forEach(e => { if (!ids.has(e.calendarId)) e.calendarId = d.calendars[0].id; });
+    d.version = 2;
+  },
+  /** Saves debounced (250 ms): many quick edits result in a single disk write. */
   save() {
     clearTimeout(this._timer);
     this._timer = setTimeout(() => {
@@ -194,17 +219,24 @@ function occurrences(ev, from, to) {
  * priority, description).
  */
 const ICS = {
-/** Formats a stored date as an iCalendar property value (DATE or floating DATE-TIME). */
+  /** Formats a stored date as an iCalendar property value (DATE or floating DATE-TIME). */
   dt: (s, allDay) => { const d = D.parse(s); return allDay ? `;VALUE=DATE:${D.ymd(d).replace(/-/g, '')}` : `:${D.ymd(d).replace(/-/g, '')}T${pad(d.getHours())}${pad(d.getMinutes())}00`; },
-/** Escapes text values as required by RFC 5545 (backslash, newline, comma, semicolon). */
+  /** Escapes text values as required by RFC 5545 (backslash, newline, comma, semicolon). */
   escT: (s) => String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;'),
-/** Serialises all events and tasks into an .ics document (CRLF line endings). */
-  export(data) {
-    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TaskSpace//TaskSpace 1.0//EN'];
+  /**
+   * Serialises events and tasks into an .ics document (CRLF line endings).
+   * With `calendarId` only that calendar's events are exported (and no
+   * tasks), and the calendar name is written as X-WR-CALNAME, which
+   * Outlook, Thunderbird and others use as the name of the imported calendar.
+   */
+  export(data, calendarId = null) {
+    const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TaskSpace//TaskSpace//EN'];
+    const cal = calendarId && data.calendars.find(c => c.id === calendarId);
+    if (cal) L.push(`X-WR-CALNAME:${ICS.escT(cal.name)}`);
     const rr = { daily: 'DAILY', weekly: 'WEEKLY', monthly: 'MONTHLY', yearly: 'YEARLY' };
-    data.events.forEach(e => {
+    data.events.filter(e => !cal || e.calendarId === cal.id).forEach(e => {
       L.push('BEGIN:VEVENT', `UID:${e.id}@taskspace`, `SUMMARY:${ICS.escT(e.title)}`, `DTSTART${ICS.dt(e.start, e.allDay)}`);
-// iCalendar all-day events use an exclusive end date, so add one day.
+      // iCalendar all-day events use an exclusive end date, so add one day.
       L.push(`DTEND${ICS.dt(e.allDay ? D.ymd(D.addDays(D.parse(e.end || e.start), 1)) : e.end, e.allDay)}`);
       if (e.location) L.push(`LOCATION:${ICS.escT(e.location)}`);
       if (e.notes) L.push(`DESCRIPTION:${ICS.escT(e.notes)}`);
@@ -212,7 +244,7 @@ const ICS = {
       if (e.reminder) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${ICS.escT(e.title)}`, `TRIGGER:-PT${e.reminder}M`, 'END:VALARM');
       L.push('END:VEVENT');
     });
-    data.tasks.forEach(x => {
+    (cal ? [] : data.tasks).forEach(x => {
       L.push('BEGIN:VTODO', `UID:${x.id}@taskspace`, `SUMMARY:${ICS.escT(x.title)}`);
       if (x.due) L.push(`DUE;VALUE=DATE:${x.due.replace(/-/g, '')}`);
       if (x.notes) L.push(`DESCRIPTION:${ICS.escT(x.notes)}`);
@@ -221,7 +253,7 @@ const ICS = {
     L.push('END:VCALENDAR');
     return L.join('\r\n');
   },
-/** Parses DATE or DATE-TIME values; UTC times (suffix Z) are converted to local time. */
+  /** Parses DATE or DATE-TIME values; UTC times (suffix Z) are converted to local time. */
   parseDate(v) {
     const m = v.match(/(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/); if (!m) return null;
     if (!m[4]) return { s: `${m[1]}-${m[2]}-${m[3]}`, allDay: true };
@@ -229,21 +261,22 @@ const ICS = {
     if (/Z$/.test(v)) d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]));
     return { s: D.ymdhm(d), allDay: false };
   },
-/** Parses an .ics document into { events, tasks } in TaskSpace's format.
- *  Folded lines (continuation lines starting with a space/tab) are unfolded first. */
+  /** Parses an .ics document into { name, events, tasks } in TaskSpace's format
+   *  (`name` = the calendar's X-WR-CALNAME, if present).
+   *  Folded lines (continuation lines starting with a space/tab) are unfolded first. */
   import(text) {
     const lines = text.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').split(/\r?\n/);
     const unesc = (s) => s.replace(/\\n/gi, '\n').replace(/\\([,;\\])/g, '$1');
-    const res = { events: [], tasks: [] }; let cur = null, type = null, inAlarm = false;
+    const res = { name: '', events: [], tasks: [] }; let cur = null, type = null, inAlarm = false;
     for (const line of lines) {
       if (line === 'BEGIN:VEVENT' || line === 'BEGIN:VTODO') { cur = {}; type = line.slice(6); continue; }
       if (line === 'BEGIN:VALARM') { inAlarm = true; continue; }
       if (line === 'END:VALARM') { inAlarm = false; continue; }
       if (line === 'END:VEVENT' || line === 'END:VTODO') { (type === 'VEVENT' ? res.events : res.tasks).push(cur); cur = null; continue; }
-      if (!cur) continue;
+      if (!cur) { if (line.startsWith('X-WR-CALNAME:')) res.name = unesc(line.slice(13)); continue; }
       const i = line.indexOf(':'); if (i < 0) continue;
       const key = line.slice(0, i).split(';')[0].toUpperCase(), val = line.slice(i + 1);
-// Inside VALARM only the trigger matters: "-PT15M" → reminder 15 minutes before.
+      // Inside VALARM only the trigger matters: "-PT15M" → reminder 15 minutes before.
       if (inAlarm) { if (key === 'TRIGGER') { const m = val.match(/-P(?:T)?(?:(\d+)H)?(?:(\d+)M)?/); if (m) cur.reminder = (+(m[1] || 0)) * 60 + (+(m[2] || 0)); } continue; }
       if (key === 'SUMMARY') cur.title = unesc(val);
       else if (key === 'DESCRIPTION') cur.notes = unesc(val);

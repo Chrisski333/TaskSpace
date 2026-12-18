@@ -2,8 +2,12 @@
  * TaskSpace – calendar, modelled on Outlook and Thunderbird.
  *
  * Views: day, work week, week, month and agenda (next 30 days).
+ * Several calendars are supported (Store.data.calendars: { id, name, color,
+ * visible }). Each can be shown or hidden in the sidebar; events are coloured
+ * by their calendar unless they have a category of their own.
+ *
  * Event object:
- *   { id, title, start, end, allDay, location, notes, category,
+ *   { id, calendarId, title, start, end, allDay, location, notes, category,
  *     repeat ('none'|'daily'|'weekly'|'monthly'|'yearly'),
  *     reminder (minutes before start, '' = none) }
  * Repeating events are stored once and expanded on the fly with
@@ -11,10 +15,10 @@
  */
 const CalendarView = {
   searchable: true, keepScroll: true,
-/** The date the calendar is focused on (defaults to today). */
+  /** The date the calendar is focused on (defaults to today). */
   get date() { return App.state.calDate || (App.state.calDate = D.today()); },
   get mode() { return Store.data.settings.calView || 'week'; },
-/** Heading: month name, full date, or week range with calendar week number. */
+  /** Heading: month name, full date, or week range with calendar week number. */
   title() {
     const d = this.date, m = this.mode;
     if (m === 'month') return d.toLocaleDateString(D.loc(), { month: 'long', year: 'numeric' });
@@ -23,11 +27,11 @@ const CalendarView = {
     const s = D.startOfWeek(d), e = D.addDays(s, m === 'workweek' ? 4 : 6);
     return `${D.fmt(s, { day: 'numeric', month: 'short' })} – ${D.fmt(e, { day: 'numeric', month: 'short', year: 'numeric' })} · KW ${D.isoWeek(s)}`.replace('KW', LANG === 'de' ? 'KW' : LANG === 'nl' ? 'Wk' : LANG === 'fr' ? 'S.' : 'Wk');
   },
-/** Sidebar: mini month and category legend. */
+  /** Sidebar: mini month and the list of calendars. */
   sub(el) {
     // Mini month calendar for quick navigation; bold days contain events.
     const d = this.date, first = new Date(d.getFullYear(), d.getMonth(), 1), start = D.startOfWeek(first);
-    const box = h(`<div style="padding:8px 14px"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><button class="btn icon">‹</button><b style="font-size:13px">${esc(d.toLocaleDateString(D.loc(), { month: 'long', year: 'numeric' }))}</b><button class="btn icon">›</button></div><div class="mini" style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;font-size:11px;text-align:center"></div></div>`);
+    const box = h(`<div style="padding:8px 14px"><div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><button class="btn icon">${icon('left', 14)}</button><b style="font-size:13px">${esc(d.toLocaleDateString(D.loc(), { month: 'long', year: 'numeric' }))}</b><button class="btn icon">${icon('right', 14)}</button></div><div class="mini" style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;font-size:11px;text-align:center"></div></div>`);
     const [p, n] = $$('button', box);
     p.onclick = () => { App.state.calDate = D.addMonths(d, -1); App.render(); };
     n.onclick = () => { App.state.calDate = D.addMonths(d, 1); App.render(); };
@@ -41,43 +45,78 @@ const CalendarView = {
       g.appendChild(c);
     }
     el.appendChild(box);
-    el.appendChild(h(`<h4>${esc(t('category'))}</h4>`));
-    CATEGORIES.forEach(c => el.appendChild(h(`<a><span class="swatch" style="background:${catColor(c)}"></span>${esc(catLabel(c))}</a>`)));
+    // Calendar list: click toggles visibility (like the checkboxes in
+    // Outlook/Thunderbird), double-click or the pencil edits the calendar.
+    el.appendChild(h(`<h4>${esc(t('calendars'))}</h4>`));
+    Store.data.calendars.forEach(c => {
+      const n = Store.data.events.filter(e => calOf(e).id === c.id).length;
+      const a = h(`<a class="cal-item ${c.visible ? '' : 'off'}" title="${esc(t('showHide'))}">
+        <span class="cal-box" style="--c:${catColor(c.color)}">${c.visible ? icon('check', 12) : ''}</span>
+        <span class="cal-name">${esc(c.name)}</span><span class="count">${n || ''}</span>
+        <button class="cal-edit" title="${esc(t('edit'))}">${icon('edit', 14)}</button></a>`);
+      a.onclick = () => { c.visible = !c.visible; App.refresh(); };
+      a.ondblclick = (e) => { e.preventDefault(); this.editCalendar(c); };
+      $('.cal-edit', a).onclick = (e) => { e.stopPropagation(); this.editCalendar(c); };
+      el.appendChild(a);
+    });
+    const add = h(`<a class="add">${icon('plus')} ${esc(t('newCalendar'))}</a>`);
+    add.onclick = () => this.editCalendar(null);
+    el.appendChild(add);
   },
-/** Toolbar: new event, today, previous/next and view switcher. */
+  /**
+   * Create (cal = null), rename, recolour or delete a calendar. Deleting a
+   * calendar also deletes its events; the last calendar cannot be deleted.
+   */
+  async editCalendar(cal) {
+    const used = Store.data.calendars.map(c => c.color);
+    const r = await modal({ title: cal ? cal.name : t('newCalendar'), onDelete: !!cal && Store.data.calendars.length > 1, fields: [
+      { key: 'name', label: t('name'), value: cal?.name || '' },
+      { key: 'color', label: t('color'), type: 'select', value: cal?.color || CATEGORIES.filter(c => c !== 'none').find(c => !used.includes(c)) || 'blue',
+        options: CATEGORIES.filter(c => c !== 'none').map(c => [c, catLabel(c)]) }] });
+    if (!r) return;
+    if (r === 'delete') {
+      Store.data.events = Store.data.events.filter(e => e.calendarId !== cal.id);
+      Store.data.calendars = Store.data.calendars.filter(c => c !== cal);
+    } else if (cal) { cal.name = r.name.trim() || cal.name; cal.color = r.color; }
+    else Store.data.calendars.push({ id: uid(), name: r.name.trim() || t('newCalendar'), color: r.color, visible: true });
+    App.refresh();
+  },
+  /** Toolbar: new event, today, previous/next and view switcher. */
   toolbar(el) {
-    el.appendChild(btn('＋ ' + esc(t('newEvent')), () => this.edit(null, this.date), 'primary'));
-    el.appendChild(btn(esc(t('today')), () => { App.state.calDate = D.today(); App.render(); }));
+    el.appendChild(btn(icon('plus') + ' ' + esc(t('newEvent')), () => this.edit(null, this.date), 'primary'));
+    el.appendChild(btn(icon('today') + ' ' + esc(t('today')), () => { App.state.calDate = D.today(); App.render(); }));
     const step = (dir) => () => {
       const m = this.mode, d = this.date;
       App.state.calDate = m === 'month' ? D.addMonths(d, dir) : D.addDays(d, dir * (m === 'day' ? 1 : m === 'agenda' ? 30 : 7)); App.render();
     };
-    el.appendChild(btn('‹', step(-1), 'icon')); el.appendChild(btn('›', step(1), 'icon'));
+    el.appendChild(btn(icon('left'), step(-1), 'icon')); el.appendChild(btn(icon('right'), step(1), 'icon'));
     const seg = h('<div class="seg"></div>');
     [['day', 'day'], ['workweek', 'workWeek'], ['week', 'week'], ['month', 'month'], ['agenda', 'agenda']].forEach(([m, k]) =>
       seg.appendChild(btn(esc(t(k)), () => { Store.data.settings.calView = m; App.refresh(); }, this.mode === m ? 'active' : '')));
     el.appendChild(seg);
   },
-/** All event occurrences in [from, to), filtered by the search text and sorted by start. */
+  /** All event occurrences in [from, to) of the visible calendars, filtered by
+   *  the search text and sorted by start. */
   eventsIn(from, to) {
     const q = App.state.query;
-    return Store.data.events.filter(e => !q || (e.title + ' ' + (e.location || '') + ' ' + (e.notes || '')).toLowerCase().includes(q))
+    const visible = new Set(Store.data.calendars.filter(c => c.visible).map(c => c.id));
+    return Store.data.events.filter(e => visible.has(calOf(e).id) && (!q || (e.title + ' ' + (e.location || '') + ' ' + (e.notes || '')).toLowerCase().includes(q)))
       .flatMap(e => occurrences(e, from, to)).sort((a, b) => a.start - b.start);
   },
-/** Open tasks due on the given day. */
+  /** Open tasks due on the given day. */
   tasksOn(day) { const s = D.ymd(day); return Store.data.tasks.filter(x => x.due === s && !x.done); },
   render(view) {
     if (this.mode === 'month') this.renderMonth(view);
     else if (this.mode === 'agenda') this.renderAgenda(view);
     else this.renderWeek(view, this.mode === 'day' ? 1 : this.mode === 'workweek' ? 5 : 7);
   },
-/** Compact event label used in month view and the all-day row. */
+  /** Compact event label used in month view and the all-day row. */
   chip(o) {
-    const c = h(`<div class="chip" style="border-left-color:${catColor(o.ev.category)}">${o.ev.allDay ? '' : esc(D.fmtTime(o.start)) + ' '}${esc(o.ev.title)}</div>`);
+    const c = h(`<div class="chip" style="border-left-color:${evColor(o.ev)}" title="${esc(calOf(o.ev).name)}">${o.ev.allDay ? '' : esc(D.fmtTime(o.start)) + ' '}${esc(o.ev.title)}</div>`);
     c.onclick = (e) => { e.stopPropagation(); this.edit(o.ev); };
     return c;
   },
-/** Month view: always 6 weeks (42 cells) so the grid height never jumps. */
+  /** Month view: always 6 weeks (42 cells) so the grid height never jumps. */
   renderMonth(view) {
     const d = this.date, first = new Date(d.getFullYear(), d.getMonth(), 1), start = D.startOfWeek(first);
     const wrap = h('<div class="cal"></div>');
@@ -92,7 +131,7 @@ const CalendarView = {
       const list = evs.filter(o => o.start < next && (o.end > day || D.sameDay(o.start, day)));
       list.slice(0, 4).forEach(o => cell.appendChild(this.chip(o)));
       if (list.length > 4) cell.appendChild(h(`<div class="more">+${list.length - 4}</div>`));
-      this.tasksOn(day).slice(0, 2).forEach(x => { const c = h(`<div class="chip task-chip">☐ ${esc(x.title)}</div>`); c.onclick = (e) => { e.stopPropagation(); App.state.view = 'tasks'; App.state.taskFilter = 'planned'; App.state.selTask = x.id; TasksView.details(x); App.render(); }; cell.appendChild(c); });
+      this.tasksOn(day).slice(0, 2).forEach(x => { const c = h(`<div class="chip task-chip">${icon('task', 11)} ${esc(x.title)}</div>`); c.onclick = (e) => { e.stopPropagation(); App.state.view = 'tasks'; App.state.taskFilter = 'planned'; App.state.selTask = x.id; TasksView.details(x); App.render(); }; cell.appendChild(c); });
       cell.ondblclick = () => this.edit(null, day);
       cell.onclick = () => { App.state.calDate = day; };
       cell.ondragover = (e) => e.preventDefault();
@@ -102,8 +141,8 @@ const CalendarView = {
     }
     wrap.appendChild(grid); view.appendChild(wrap);
   },
-/** Drag & drop: moves an event to another day (and, in week view, another time),
- *  keeping its duration. `minutes` = null keeps the original time of day. */
+  /** Drag & drop: moves an event to another day (and, in week view, another time),
+   *  keeping its duration. `minutes` = null keeps the original time of day. */
   dropMove(e, day, minutes) {
     const id = e.dataTransfer.getData('text/ev'); const ev = Store.data.events.find(x => x.id === id); if (!ev) return;
     const s = D.parse(ev.start), en = D.parse(ev.end) || s, len = en - s;
@@ -112,7 +151,7 @@ const CalendarView = {
     const ne = new Date(ns.getTime() + len); ev.end = ev.allDay ? D.ymd(ne) : D.ymdhm(ne);
     App.refresh();
   },
-/** Day / work week / week view with n day columns, 30-minute slots of 24 px each. */
+  /** Day / work week / week view with n day columns, 30-minute slots of 24 px each. */
   renderWeek(view, n) {
     const start = n === 1 ? new Date(this.date) : D.startOfWeek(this.date);
     const days = [...Array(n)].map((_, i) => D.addDays(start, i));
@@ -125,7 +164,7 @@ const CalendarView = {
     days.forEach(d => {
       const ad = h('<div class="allday"></div>'), nx = D.addDays(d, 1);
       evs.filter(o => o.ev.allDay && o.start < nx && (o.end >= d)).forEach(o => ad.appendChild(this.chip(o)));
-      this.tasksOn(d).forEach(x => ad.appendChild(h(`<div class="chip task-chip">☐ ${esc(x.title)}</div>`)));
+      this.tasksOn(d).forEach(x => ad.appendChild(h(`<div class="chip task-chip">${icon('task', 11)} ${esc(x.title)}</div>`)));
       ad.ondblclick = () => this.edit(null, d, true);
       head.appendChild(ad);
     });
@@ -154,7 +193,7 @@ const CalendarView = {
       list.forEach(o => {
         const s = Math.max(0, (o.start - d) / 60000), e = Math.min(1440, (o.end - d) / 60000);
         const w = 100 / lanes.length;
-        const el = h(`<div class="ev" style="top:${s / 30 * 24}px;height:${Math.max(20, (e - s) / 30 * 24 - 2)}px;left:calc(${o.lane * w}% + 2px);width:calc(${w}% - 4px);border-left-color:${catColor(o.ev.category)}" draggable="true"><b>${esc(o.ev.title)}</b><small>${esc(D.fmtTime(o.start))}–${esc(D.fmtTime(o.end))}${o.ev.location ? ' · ' + esc(o.ev.location) : ''}</small></div>`);
+        const el = h(`<div class="ev" style="top:${s / 30 * 24}px;height:${Math.max(20, (e - s) / 30 * 24 - 2)}px;left:calc(${o.lane * w}% + 2px);width:calc(${w}% - 4px);border-left-color:${evColor(o.ev)}" draggable="true"><b>${esc(o.ev.title)}</b><small>${esc(D.fmtTime(o.start))}–${esc(D.fmtTime(o.end))}${o.ev.location ? ' · ' + esc(o.ev.location) : ''}</small></div>`);
         el.onclick = () => this.edit(o.ev);
         el.ondragstart = (ev) => ev.dataTransfer.setData('text/ev', o.ev.id);
         col.appendChild(el);
@@ -165,7 +204,7 @@ const CalendarView = {
     wrap.appendChild(body); view.appendChild(wrap);
     if (!this._scrolled) { this._scrolled = true; setTimeout(() => { view.scrollTop = st.workStart * H - 10; }, 0); }
   },
-/** Agenda: events and due tasks of the next 30 days, grouped by day. */
+  /** Agenda: events and due tasks of the next 30 days, grouped by day. */
   renderAgenda(view) {
     const wrap = h('<div class="agenda"></div>');
     const from = new Date(this.date), to = D.addDays(from, 30);
@@ -176,23 +215,27 @@ const CalendarView = {
       const list = evs.filter(o => o.start < nx && o.start >= day), tasks = this.tasksOn(day);
       if (!list.length && !tasks.length) continue;
       wrap.appendChild(h(`<h3>${esc(D.fmtLong(day))}</h3>`)); last = day;
-      list.forEach(o => { const it = h(`<div class="item"><span class="swatch" style="background:${catColor(o.ev.category)};margin-top:5px"></span><div class="time">${o.ev.allDay ? esc(t('allDay')) : esc(D.fmtTime(o.start) + ' – ' + D.fmtTime(o.end))}</div><div><b>${esc(o.ev.title)}</b>${o.ev.location ? '<br><small>' + esc(o.ev.location) + '</small>' : ''}</div></div>`); it.onclick = () => this.edit(o.ev); wrap.appendChild(it); });
-      tasks.forEach(x => wrap.appendChild(h(`<div class="item"><span>☐</span><div class="time">${esc(t('due'))}</div><div>${esc(x.title)}</div></div>`)));
+      list.forEach(o => { const it = h(`<div class="item"><span class="swatch" style="background:${evColor(o.ev)};margin-top:5px"></span><div class="time">${o.ev.allDay ? esc(t('allDay')) : esc(D.fmtTime(o.start) + ' – ' + D.fmtTime(o.end))}</div><div><b>${esc(o.ev.title)}</b>${o.ev.location ? '<br><small>' + esc(o.ev.location) + '</small>' : ''}</div></div>`); it.onclick = () => this.edit(o.ev); wrap.appendChild(it); });
+      tasks.forEach(x => wrap.appendChild(h(`<div class="item"><span>${icon('task', 14)}</span><div class="time">${esc(t('due'))}</div><div>${esc(x.title)}</div></div>`)));
     }
     if (!last) wrap.appendChild(h(`<div class="empty">${esc(t('noItems'))}</div>`));
     view.appendChild(wrap);
   },
-/** Opens the event dialog. Without `ev` a new event is created on `day`
- *  (next full hour, at the earliest the start of working hours). */
+  /** Opens the event dialog. Without `ev` a new event is created on `day`
+   *  (next full hour, at the earliest the start of working hours). */
   async edit(ev, day, allDay = false) {
     const isNew = !ev;
     if (isNew) {
       const s = new Date(day || D.today()); if (s.getHours() === 0 && s.getMinutes() === 0 && !allDay) s.setHours(Math.max(new Date().getHours() + 1, Store.data.settings.workStart) % 24, 0);
-      ev = { id: uid(), title: '', start: D.ymdhm(s), end: D.ymdhm(new Date(s.getTime() + 3600000)), allDay, location: '', notes: '', category: 'none', repeat: 'none', reminder: 15 };
+      // New events go into the default calendar, or the first visible one.
+      const cals = Store.data.calendars;
+      const calId = (cals.find(c => c.isDefault && c.visible) || cals.find(c => c.visible) || cals[0]).id;
+      ev = { id: uid(), calendarId: calId, title: '', start: D.ymdhm(s), end: D.ymdhm(new Date(s.getTime() + 3600000)), allDay, location: '', notes: '', category: 'none', repeat: 'none', reminder: 15 };
     }
     const sd = D.parse(ev.start), ed = D.parse(ev.end) || sd;
     const r = await modal({ title: isNew ? t('newEvent') : t('event'), onDelete: !isNew, fields: [
       { key: 'title', label: t('title'), value: ev.title },
+      { key: 'calendarId', label: t('calendar'), type: 'select', value: calOf(ev).id, options: Store.data.calendars.map(c => [c.id, c.name]) },
       { key: 'location', label: t('location'), value: ev.location },
       { key: 'sd', label: t('start'), type: 'date', value: D.ymd(sd), row: true }, { key: 'st', label: '', type: 'time', value: `${pad(sd.getHours())}:${pad(sd.getMinutes())}`, row: true },
       { key: 'ed', label: t('end'), type: 'date', value: D.ymd(ed), row: true }, { key: 'et', label: '', type: 'time', value: `${pad(ed.getHours())}:${pad(ed.getMinutes())}`, row: true },
@@ -203,7 +246,7 @@ const CalendarView = {
       { key: 'notes', label: t('notes'), type: 'textarea', value: ev.notes }] });
     if (!r) return;
     if (r === 'delete') { Store.data.events = Store.data.events.filter(x => x.id !== ev.id); return App.refresh(); }
-    Object.assign(ev, { title: r.title.trim() || t('untitled'), location: r.location, notes: r.notes, allDay: r.allDay, category: r.category, repeat: r.repeat, reminder: r.reminder === '' ? '' : +r.reminder });
+    Object.assign(ev, { calendarId: r.calendarId, title: r.title.trim() || t('untitled'), location: r.location, notes: r.notes, allDay: r.allDay, category: r.category, repeat: r.repeat, reminder: r.reminder === '' ? '' : +r.reminder });
     ev.start = r.allDay ? r.sd : `${r.sd}T${r.st || '00:00'}`;
     ev.end = r.allDay ? (r.ed || r.sd) : `${r.ed || r.sd}T${r.et || '00:00'}`;
     if (D.parse(ev.end) < D.parse(ev.start)) ev.end = r.allDay ? ev.start : D.ymdhm(new Date(D.parse(ev.start).getTime() + 3600000));

@@ -16,16 +16,16 @@
  */
 const ProjectsView = {
   keepScroll: false,
-/** The selected project (first project if none is selected). */
+  /** The selected project (first project if none is selected). */
   get project() { const p = Store.data.projects; return p.find(x => x.id === App.state.projectId) || p[0]; },
   title() { return this.project ? this.project.name : t('projects'); },
 
   /* ---------- Working-day arithmetic ---------- */
-/** The given day, or the next working day if it falls on a weekend. */
+  /** The given day, or the next working day if it falls on a weekend. */
   firstWork(d) { d = new Date(d); while (D.isWeekend(d)) d = D.addDays(d, 1); return d; },
-/** Working-day number n (relative to `base`) → calendar date. */
+  /** Working-day number n (relative to `base`) → calendar date. */
   wdToDate(base, n) { let d = this.firstWork(base); const step = n < 0 ? -1 : 1; let k = Math.abs(n); while (k > 0) { d = D.addDays(d, step); if (!D.isWeekend(d)) k--; } return d; },
-/** Calendar date → working-day number relative to `base` (may be negative). */
+  /** Calendar date → working-day number relative to `base` (may be negative). */
   dateToWd(base, date) { let d = this.firstWork(base), n = 0; const target = this.firstWork(date); if (target < d) { while (d > target) { d = D.addDays(d, -1); if (!D.isWeekend(d)) n--; } return n; } while (d < target) { d = D.addDays(d, 1); if (!D.isWeekend(d)) n++; } return n; },
 
   /**
@@ -43,7 +43,7 @@ const ProjectsView = {
   schedule(p) {
     const rows = p.rows, n = rows.length, base = D.parse(p.start);
     rows.forEach((r, i) => { r._summary = i + 1 < n && rows[i + 1].level > r.level; r._preds = String(r.preds || '').split(/[;,\s]+/).map(Number).filter(x => x >= 1 && x <= n && x !== i + 1).map(x => x - 1); });
-// Milestones have zero duration; every other task at least one day.
+    // Milestones have zero duration; every other task at least one day.
     const dur = r => r.milestone ? 0 : Math.max(1, +r.duration || 1);
     rows.forEach(r => { r._es = r.constraint ? this.dateToWd(base, D.parse(r.constraint)) : 0; });
     for (let it = 0; it < n + 2; it++) {
@@ -74,20 +74,20 @@ const ProjectsView = {
     p._end = this.wdToDate(base, end);
   },
 
-/** Sidebar: list of projects; double-click to rename or delete. */
+  /** Sidebar: list of projects; double-click to rename or delete. */
   sub(el) {
     el.appendChild(h(`<h4>${esc(t('projects'))}</h4>`));
     Store.data.projects.forEach(p => {
-      const a = h(`<a class="${this.project === p ? 'active' : ''}">▤ ${esc(p.name)}</a>`);
+      const a = h(`<a class="${this.project === p ? 'active' : ''}">${icon('projects')} ${esc(p.name)}</a>`);
       a.onclick = () => { App.state.projectId = p.id; App.state.selRow = null; App.render(); };
       a.ondblclick = () => this.editProject(p);
       el.appendChild(a);
     });
-    const add = h(`<a class="add">＋ ${esc(t('newProject'))}</a>`);
+    const add = h(`<a class="add">${icon('plus')} ${esc(t('newProject'))}</a>`);
     add.onclick = () => this.editProject(null);
     el.appendChild(add);
   },
-/** Create (p = null), rename, re-date or delete a project. */
+  /** Create (p = null), rename, re-date or delete a project. */
   async editProject(p) {
     const r = await modal({ title: p ? t('edit') : t('newProject'), onDelete: !!p, fields: [
       { key: 'name', label: t('name'), value: p?.name || '' }, { key: 'start', label: t('projectStart'), type: 'date', value: p?.start || D.ymd(D.today()) }] });
@@ -98,28 +98,28 @@ const ProjectsView = {
     } else return;
     App.refresh();
   },
-/** Index of the selected row, or -1. */
+  /** Index of the selected row, or -1. */
   get sel() { const p = this.project; return p ? p.rows.findIndex(r => r.id === App.state.selRow) : -1; },
-/** Toolbar: add, indent/outdent, move, milestone, delete, critical path, zoom. */
+  /** Toolbar: add, indent/outdent, move, milestone, delete, critical path, zoom. */
   toolbar(el) {
-    const p = this.project; if (!p) { el.appendChild(btn('＋ ' + esc(t('newProject')), () => this.editProject(null), 'primary')); return; }
+    const p = this.project; if (!p) { el.appendChild(btn(icon('plus') + ' ' + esc(t('newProject')), () => this.editProject(null), 'primary')); return; }
     const act = (label, fn, title, cls = '') => { const b = btn(label, () => { fn(); App.refresh(); }, cls); if (title) b.title = title; el.appendChild(b); };
-    act('＋ ' + esc(t('addRow')), () => { const i = this.sel; const lvl = i >= 0 ? p.rows[i].level : 0; const r = { id: uid(), name: '', duration: 1, preds: '', resources: '', progress: 0, level: lvl, milestone: false }; p.rows.splice(i >= 0 ? i + 1 : p.rows.length, 0, r); App.state.selRow = r.id; this._focus = r.id; }, '', 'primary');
-    act('⇥', () => { const i = this.sel; if (i > 0 && p.rows[i].level <= p.rows[i - 1].level) this.shiftBlock(i, 1); }, t('indent'), 'icon');
-    act('⇤', () => { const i = this.sel; if (i >= 0 && p.rows[i].level > 0) this.shiftBlock(i, -1); }, t('outdent'), 'icon');
-    act('↑', () => { const i = this.sel; if (i > 0) [p.rows[i - 1], p.rows[i]] = [p.rows[i], p.rows[i - 1]]; }, t('moveUp'), 'icon');
-    act('↓', () => { const i = this.sel; if (i >= 0 && i < p.rows.length - 1) [p.rows[i + 1], p.rows[i]] = [p.rows[i], p.rows[i + 1]]; }, t('moveDown'), 'icon');
-    act('◆ ' + esc(t('milestone')), () => { const i = this.sel; if (i >= 0) p.rows[i].milestone = !p.rows[i].milestone; });
-    act('🗑', () => { const i = this.sel; if (i >= 0 && confirm(t('confirmDelete'))) { p.rows.splice(i, 1); App.state.selRow = null; } }, t('delete'), 'icon danger');
+    act(icon('plus') + ' ' + esc(t('addRow')), () => { const i = this.sel; const lvl = i >= 0 ? p.rows[i].level : 0; const r = { id: uid(), name: '', duration: 1, preds: '', resources: '', progress: 0, level: lvl, milestone: false }; p.rows.splice(i >= 0 ? i + 1 : p.rows.length, 0, r); App.state.selRow = r.id; this._focus = r.id; }, '', 'primary');
+    act(icon('indent'), () => { const i = this.sel; if (i > 0 && p.rows[i].level <= p.rows[i - 1].level) this.shiftBlock(i, 1); }, t('indent'), 'icon');
+    act(icon('outdent'), () => { const i = this.sel; if (i >= 0 && p.rows[i].level > 0) this.shiftBlock(i, -1); }, t('outdent'), 'icon');
+    act(icon('up'), () => { const i = this.sel; if (i > 0) [p.rows[i - 1], p.rows[i]] = [p.rows[i], p.rows[i - 1]]; }, t('moveUp'), 'icon');
+    act(icon('down'), () => { const i = this.sel; if (i >= 0 && i < p.rows.length - 1) [p.rows[i + 1], p.rows[i]] = [p.rows[i], p.rows[i + 1]]; }, t('moveDown'), 'icon');
+    act(icon('milestone') + ' ' + esc(t('milestone')), () => { const i = this.sel; if (i >= 0) p.rows[i].milestone = !p.rows[i].milestone; });
+    act(icon('trash'), () => { const i = this.sel; if (i >= 0 && confirm(t('confirmDelete'))) { p.rows.splice(i, 1); App.state.selRow = null; } }, t('delete'), 'icon danger');
     const st = Store.data.settings;
-    act(esc(t('criticalPath')), () => { st.showCritical = !st.showCritical; }, '', st.showCritical ? 'active' : '');
-    act('－', () => { st.ganttZoom = Math.max(4, st.ganttZoom / 1.5); }, t('zoom'), 'icon');
-    act('＋', () => { st.ganttZoom = Math.min(80, st.ganttZoom * 1.5); }, t('zoom'), 'icon');
-    act('✎', () => this.editProject(p), t('edit'), 'icon');
+    act(icon('critical') + ' ' + esc(t('criticalPath')), () => { st.showCritical = !st.showCritical; }, '', st.showCritical ? 'active' : '');
+    act(icon('zoomOut'), () => { st.ganttZoom = Math.max(4, st.ganttZoom / 1.5); }, t('zoom'), 'icon');
+    act(icon('zoomIn'), () => { st.ganttZoom = Math.min(80, st.ganttZoom * 1.5); }, t('zoom'), 'icon');
+    act(icon('edit'), () => this.editProject(p), t('edit'), 'icon');
   },
-/** Indents (d = 1) or outdents (d = -1) a row together with all its children. */
+  /** Indents (d = 1) or outdents (d = -1) a row together with all its children. */
   shiftBlock(i, d) { const rows = this.project.rows, lvl = rows[i].level; rows[i].level += d; for (let j = i + 1; j < rows.length && rows[j].level > lvl; j++) rows[j].level += d; },
-/** Renders the task table (left) and the Gantt chart (right). */
+  /** Renders the task table (left) and the Gantt chart (right). */
   render(view) {
     const p = this.project;
     if (!p) { view.appendChild(h(`<div class="empty">${esc(t('noProject'))}</div>`)); return; }
@@ -130,7 +130,7 @@ const ProjectsView = {
     const fmt = d => d.toLocaleDateString(D.loc(), { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit' });
     p.rows.forEach((r, i) => {
       const tr = h(`<tr class="${r._summary ? 'summary' : ''} ${r.id === selId ? 'sel' : ''}"><td class="id">${i + 1}</td>
-        <td><div style="display:flex;align-items:center;padding-left:${r.level * 16}px">${r._summary ? '▾' : r.milestone ? '◆' : ''}<input data-k="name" type="text" value="${esc(r.name)}" placeholder="${esc(t('taskName'))}"></div></td>
+        <td><div style="display:flex;align-items:center;padding-left:${r.level * 16}px">${r._summary ? icon('expand', 14) : r.milestone ? icon('milestone', 12) : ''}<input data-k="name" type="text" value="${esc(r.name)}" placeholder="${esc(t('taskName'))}"></div></td>
         <td style="width:70px">${r._summary ? `${r._dur} ${esc(t('days'))}` : r.milestone ? '0' : `<input data-k="duration" type="number" min="1" value="${r.duration}">`}</td>
         <td style="width:100px">${r._summary ? esc(fmt(r._start)) : `<input data-k="constraint" type="date" value="${D.ymd(r._start)}" title="${esc(fmt(r._start))}">`}</td>
         <td style="width:90px">${esc(fmt(r._finish))}</td>
@@ -142,14 +142,14 @@ const ProjectsView = {
         const k = inp.dataset.k; let v = inp.value;
         if (k === 'duration') v = Math.max(1, parseInt(v) || 1);
         if (k === 'progress') v = Math.min(100, Math.max(0, parseInt(v) || 0));
-// Editing the start date sets a "start no earlier than" constraint;
-// re-entering the computed default removes it again.
+        // Editing the start date sets a "start no earlier than" constraint;
+        // re-entering the computed default removes it again.
         if (k === 'constraint') { const prev = r._preds.length ? null : D.ymd(D.parse(p.start)); v = v && v !== prev ? v : null; }
         r[k] = v; App.refresh();
       });
       tb.appendChild(tr);
     });
-    const add = h(`<tr><td class="id">＋</td><td colspan="7"><input type="text" placeholder="${esc(t('addRow'))}"></td></tr>`);
+    const add = h(`<tr><td class="id">${icon('plus', 14)}</td><td colspan="7"><input type="text" placeholder="${esc(t('addRow'))}"></td></tr>`);
     $('input', add).onkeydown = (e) => { if (e.key === 'Enter' && e.target.value.trim()) { const last = p.rows[p.rows.length - 1]; p.rows.push({ id: uid(), name: e.target.value.trim(), duration: 1, preds: '', resources: '', progress: 0, level: last ? last.level - (last._summary ? -1 : 0) : 0, milestone: false }); this._focusAdd = true; App.refresh(); } };
     tb.appendChild(add);
     wrap.appendChild(grid);
@@ -160,9 +160,9 @@ const ProjectsView = {
     // Keep the vertical scroll position of table and chart in sync.
     const g = $('.gantt', wrap); grid.onscroll = () => { g.scrollTop = grid.scrollTop; }; g.onscroll = () => { grid.scrollTop = g.scrollTop; };
   },
-/** Builds the Gantt chart: timescale (months/days), weekend shading, today line,
- *  bars with progress, summary brackets, milestones and dependency arrows.
- *  `ganttZoom` = pixels per calendar day. */
+  /** Builds the Gantt chart: timescale (months/days), weekend shading, today line,
+   *  bars with progress, summary brackets, milestones and dependency arrows.
+   *  `ganttZoom` = pixels per calendar day. */
   gantt(p) {
     const px = Store.data.settings.ganttZoom, rows = p.rows, RH = 31;
     const s0 = D.addDays(D.startOfWeek(D.parse(p.start)), -7);
